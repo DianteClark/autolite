@@ -15,7 +15,7 @@ python3 -m http.server 8000
 then visit http://localhost:8000 (on a phone, use your computer's local IP).
 The page is currently a shell with the race controls; the 3D view comes next.
 
-**Stress test:** `stress.html` ([live](https://dianteclark.github.io/autolite/stress.html))
+**Stress test:** `stress.html` ([live](https://raw.githack.com/DianteClark/autolite/main/stress.html))
 builds a random circuit from Racing Kit pieces and races up to 10,000 instanced
 cars around it. Settings choose the class, car count, track size, scenery,
 shadows and resolution; *Run benchmark* raises the car count until the frame
