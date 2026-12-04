@@ -16,23 +16,26 @@ then visit http://localhost:8000 (on a phone, use your computer's local IP).
 The page is currently a shell with the race controls; the 3D view comes next.
 
 **Stress test:** `stress.html` ([live](https://dianteclark.github.io/autolite/stress.html))
-builds a random circuit from Racing Kit pieces and races up to 10,000 instanced
-cars around it. Settings choose the class, car count, track size, scenery,
-shadows and resolution; *Run benchmark* raises the car count until the frame
-rate drops below 30 and reports the limits. Add `?seed=123` to the URL to get
-the same track again.
+generates a course and races up to 10,000 instanced cars around it. Course types,
+inspired by public roads rather than race tracks:
 
-## Assets
+- **Mountain pass** — up one road and down another, with hairpin switchbacks and a small town
+- **Lake loop** — a road around a lake
+- **Island coast** — a road all the way round an island, palms by the shore
+- **Seaside highway** — a wide coastal road one way, a twisty inland road back
+- **Race circuit** — the Racing Kit track pieces, for comparison
 
-The art comes from Kenney's All-in-1 bundle (CC0), attached to the `Kenney`
-release rather than committed, because it is 555 MB. Only the models the game
-uses should be copied into `assets/`.
+Roads vary between about 1 and 3.5 cars wide; cars squeeze into one file on the
+narrow parts and can only pass where it widens. Settings choose the class, car
+count, course size, scenery, shadows and resolution; *Run benchmark* raises the
+car count until the frame rate drops below 30 and reports the limits. Add
+`?seed=123` to the URL to get the same course again.
 
 ## Assets in the repo
 
 `assets/models/` holds the Kenney models the prototype uses (CC0): 20 Car Kit
-vehicles, 8 Toy Car Kit vehicles, and Racing Kit track pieces, racers and
-scenery. Each kit keeps its own `Textures/colormap.png`. three.js r170 is
+vehicles, 8 Toy Car Kit vehicles, Racing Kit track pieces, racers and scenery,
+City Kit Suburban houses, and Nature Kit trees, palms and rocks. Each kit keeps its own `Textures/colormap.png`. three.js r170 is
 vendored in `vendor/three/` so the page has no outside dependencies.
 
 ## Layout
