@@ -9,7 +9,7 @@
   html, body { margin: 0; height: 100%; background: #16171F; color: #F2F2F5;
     font-family: system-ui, sans-serif; overflow: hidden; touch-action: manipulation; }
   #app { display: flex; flex-direction: column; height: 100%; max-width: 480px; margin: 0 auto; }
-  canvas { flex: 1; width: 100%; image-rendering: pixelated; display: block; }
+  #view { flex: 1; display: flex; align-items: center; justify-content: center; color: #A3A7B7; }
   #controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
   button { height: 56px; border-radius: 6px; border: 2px solid #343745; background: #23252F;
     color: #F2F2F5; font-size: 16px; font-weight: 700; }
@@ -18,44 +18,13 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="game" width="64" height="112"></canvas>
+  <!-- The low-poly 3D race view will render here. -->
+  <div id="view">3D race view coming soon</div>
   <div id="controls">
     <button id="overtake" type="button">Overtake</button>
     <button id="nitro" type="button">Nitro</button>
     <button id="risk" type="button">Risk</button>
   </div>
 </div>
-<script>
-// Base scaffold: a scrolling road and an auto-driving car. Game systems
-// (stats, overtakes, pit stops) are described in docs/DESIGN.md.
-const ASSETS = 'assets/mini-pixel-pack-2/';
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-ctx.imageSmoothingEnabled = false;
-
-function load(src) {
-  return new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = ASSETS + src; });
-}
-
-const LANES = [11, 34]; // car x positions on the 64px road
-const state = { scroll: 0, speed: 1.6, lane: 1, x: LANES[1] };
-
-Promise.all([
-  load('Levels/Summer_road (64 x 64).png'),
-  load('Cars/Player_red (16 x 16).png'),
-]).then(([road, car]) => {
-  function frame() {
-    state.scroll = (state.scroll + state.speed) % 64;
-    state.x += Math.sign(LANES[state.lane] - state.x) * Math.min(1.5, Math.abs(LANES[state.lane] - state.x));
-    for (let y = -64; y < canvas.height; y += 64) ctx.drawImage(road, 0, y + state.scroll);
-    ctx.drawImage(car, 0, 0, 16, 16, Math.round(state.x), canvas.height - 32, 16, 16);
-    requestAnimationFrame(frame);
-  }
-  frame();
-});
-
-document.getElementById('overtake').onclick = () => { state.lane = 1 - state.lane; };
-document.getElementById('nitro').onclick = () => { state.speed = 3; setTimeout(() => (state.speed = 1.6), 1200); };
-</script>
 </body>
 </html>

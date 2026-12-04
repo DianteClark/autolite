@@ -49,15 +49,15 @@ Example: Racecraft 6 vs 4, Engine 5 vs 7, on a straight → 50 + 10 − 6 = **54
 A failed overtake costs some speed and a little damage, and the rival turns
 defensive (−10% on your next attempt against them).
 
-## Drivers (placeholder perks)
+## Drivers (placeholder perks — art to be redone in low-poly 3D)
 
 | Driver | Perk | Chassis |
 | --- | --- | --- |
-| Lemon | Steady Hands: overtakes on curves +10% | Zipper (yellow) |
-| Carrot | Root Down: 25% less damage from failed overtakes | Brick (green) |
-| Cherry | Daredevil: overtakes +15%, fails cost double speed | Rocket (red) |
-| Slime | Slick Trail: rivals behind lose grip; +20% fuel use | Stripe (blue) |
-| Cop | Siren (unlocked by winning with every other driver) | Cruiser (police) |
+| Lemon | Steady Hands: overtakes on curves +10% | TBD |
+| Carrot | Root Down: 25% less damage from failed overtakes | TBD |
+| Cherry | Daredevil: overtakes +15%, fails cost double speed | TBD |
+| Slime | Slick Trail: rivals behind lose grip; +20% fuel use | TBD |
+| Cop | Siren (unlocked by winning with every other driver) | TBD |
 
-Rivals are generated: a recoloured car body, a recoloured portrait, a random
+Rivals are generated: a car model, a driver, a random
 name and random stats.

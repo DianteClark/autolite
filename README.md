@@ -1,8 +1,8 @@
 # Autolite
 
-A racing roguelite for mobile, built as an HTML web app. Build your car and
-driver between legs, then watch the race and step in with Overtake, Nitro and
-Risk taps. Design notes: [docs/DESIGN.md](docs/DESIGN.md).
+A racing roguelite for mobile, built as an HTML web app with low-poly 3D art.
+Build your car and driver between legs, then watch the race and step in with
+Overtake, Nitro and Risk taps. Design notes: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Run it
 
@@ -13,32 +13,29 @@ python3 -m http.server 8000
 ```
 
 then visit http://localhost:8000 (on a phone, use your computer's local IP).
-The current page is a scaffold: a scrolling road and a car you can switch
-lanes with.
+The page is currently a shell with the race controls; the 3D view comes next.
+
+## Assets
+
+The art comes from Kenney's All-in-1 bundle (CC0), attached to the `Kenney`
+release rather than committed, because it is 555 MB. Only the models the game
+uses should be copied into `assets/`.
 
 ## Layout
 
 | Path | What's there |
 | --- | --- |
 | `index.html` | The web app |
-| `assets/mini-pixel-pack-2/` | Mini Pixel Pack 2 sprites (CC0) |
 | `docs/DESIGN.md` | Stats, overtake formula, drivers, run structure |
 | `tools/` | Python scripts for checking and previewing assets |
 
 ## Tools
 
-Need Python 3 with Pillow (`pip install pillow`); `render3d.py` also needs
-`trimesh` and `numpy`.
+Need Python 3 with Pillow, `numpy` and `trimesh`.
 
 - `inventory.py PACK [OUT]` — counts files in a pack (.zip or folder), lists
   image sizes and sprite frames, and can write contact sheets.
-- `sprite_gifs.py PACK_DIR OUT` — spinning GIFs of the pixel cars and portraits.
-- `recolor.py PACK_DIR OUT` — hue-swapped car and driver variants.
-- `race.py PACK_DIR OUT` — a scrolling race preview GIF.
 - `render3d.py GLB_DIR OUT.gif name1,name2 COLS FRAMES [CELL]` — spinning GIFs
-  of 3D `.glb` models.
-
-## Credits
-
-Mini Pixel Pack 2 by GrafxKid, CC0 1.0. Highway and desert graphics by
-Devurandom. See `assets/mini-pixel-pack-2/LICENSE.txt` and `Extras credit.txt`.
+  of `.glb` models (names are paths under GLB_DIR, without `.glb`).
+- `scene3d.py KENNEY_DIR OUT.gif` — a chase-camera race preview built from the
+  Racing Kit track and Car Kit karts. KENNEY_DIR is the unzipped bundle.
