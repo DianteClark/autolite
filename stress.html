@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16171F">
+<link rel="icon" href="data:,">
+<title>Autolite — stress test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #16171F; color: #F2F2F5;
+    font-family: system-ui, sans-serif; overflow: hidden; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 8px; padding: 8px 10px;
+    background: #16171FD9; border-radius: 6px; font: 12px/1.5 ui-monospace, Menlo, monospace; pointer-events: none; }
+  #hud b { color: #F5C542; font-size: 18px; }
+  #toggle { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; height: 44px; padding: 0 14px;
+    border-radius: 6px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-weight: 700; }
+  #panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 60vh; overflow: auto; background: #16171FF2;
+    border-top: 2px solid #343745; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #panel.hidden { display: none; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3A7B7; }
+  select, button { height: 44px; border-radius: 6px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-size: 15px; }
+  .wide { grid-column: 1 / -1; }
+  #bench { background: #F5C542; color: #16171F; border: 0; font-weight: 700; }
+  #result { grid-column: 1 / -1; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; color: #F2F2F5; }
+  #banner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 6px;
+    background: #16171FD9; font-weight: 700; display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<div id="hud"><b id="fps">--</b> fps<br><span id="stats">loading…</span></div>
+<button id="toggle" type="button">Settings</button>
+<div id="banner"></div>
+<div id="panel" class="hidden">
+  <label>Class
+    <select id="cls">
+      <option value="mixed">Mixed (all)</option>
+      <option value="street">Street</option>
+      <option value="sport" selected>Sport</option>
+      <option value="open">Open-wheel</option>
+      <option value="toy">Toy / off-road</option>
+      <option value="wild">Wildcard</option>
+    </select>
+  </label>
+  <label>Cars
+    <select id="count">
+      <option>8</option><option selected>24</option><option>50</option><option>100</option><option>250</option>
+      <option>500</option><option>1000</option><option>2000</option><option>5000</option><option>10000</option>
+    </select>
+  </label>
+  <label>Track size
+    <select id="size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option><option value="xl">Huge</option></select>
+  </label>
+  <label>Scenery
+    <select id="scenery"><option value="0">None</option><option value="150" selected>Normal</option><option value="600">Dense</option><option value="2000">Forest</option></select>
+  </label>
+  <label>Shadows
+    <select id="shadows"><option value="0">Off</option><option value="1" selected>On</option></select>
+  </label>
+  <label>Resolution
+    <select id="res"><option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="2">Native (retina)</option></select>
+  </label>
+  <label>Camera
+    <select id="cam"><option value="auto" selected>Track + key moments</option><option value="track">Whole track only</option></select>
+  </label>
+  <label>&nbsp;<button id="newtrack" type="button">New track</button></label>
+  <button id="bench" class="wide" type="button">Run benchmark</button>
+  <div id="result"></div>
+</div>
+<script type="module" src="src/stress.js"></script>
+</body>
+</html>
