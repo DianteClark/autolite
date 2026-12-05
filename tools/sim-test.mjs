@@ -22,22 +22,25 @@ for (const type of ['mountain', 'lake', 'island', 'seaside', 'circuit']) {
     }));
     const race = createRace({ path, laps: 2, entrants, weather: seed === 2 ? 'rain' : 'clear' });
     const seenEvents = new Set();
-    let t = 0, overlaps = 0, overtakes = 0, passes = 0, completed = 0;
+    let t = 0, overlaps = 0, overtakes = 0, passes = 0, completed = 0, contacts = 0, snaps = 0, greenAt = -1;
+    const lastProg = new Map(race.racers.map((r) => [r, race.prog(r)]));
     while (t < 600 && race.finishOrder.length + race.racers.filter((r) => r.dnf).length < 10) {
       race.step(1 / 30); t += 1 / 30;
-      for (const e of race.events) { seenEvents.add(e.type === 'skill' ? 'skill:' + e.skill : e.type); if (e.type === 'overtake') { overtakes++; if (e.ok) passes++; } if (e.type === 'passed' && (race.gap(e.b, e.a) > 0 || e.b.finished || e.b.dnf)) completed++; }
+      for (const e of race.events) { seenEvents.add(e.type === 'skill' ? 'skill:' + e.skill : e.type); if (e.type === 'overtake') { overtakes++; if (e.ok) passes++; if (e.contact) contacts++; } if (e.type === 'green') greenAt = t; if (e.type === 'passed' && (race.gap(e.b, e.a) > 0 || e.b.finished || e.b.dnf)) completed++; }
       race.events.length = 0;
+      // a car that jumps (backwards, or forwards faster than it drives) would glitch on screen
+      for (const r of race.racers) { const p = race.prog(r), dp = p - lastProg.get(r); if (!r.dnf && (dp < -0.05 || dp > Math.max(r.v, r.prevV) / 30 + 0.3)) { snaps++; if (process.env.DBG) console.log('SNAP', type, seed, t.toFixed(2), r.name, dp.toFixed(2), r.pass ? 'pass' : '', 'v', r.v.toFixed(1), 'ahead', race.racers.filter((o) => o !== r).map((o) => [o.name, race.gap(r, o)]).filter(([, g]) => g > -1 && g < 4).map(([n, g]) => n + ':' + g.toFixed(2)).join(' ')); } lastProg.set(r, p); }
       const on = race.racers.filter((r) => !r.finished && !r.dnf);
       for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
         const pair = (on[i].pass && on[i].pass.b === on[j]) || (on[j].pass && on[j].pass.b === on[i]);
-        if (!pair && Math.abs(race.gap(on[i], on[j])) < 2.4 && Math.abs(on[i].lat - on[j].lat) < CAR_W * 0.65) overlaps++;
+        if (!pair && Math.abs(race.gap(on[i], on[j])) < 2.4 && Math.abs(on[i].lat - on[j].lat) < CAR_W * 0.65) { overlaps++; if (process.env.DBG) console.log('OV', type, seed, t.toFixed(2), on[i].name, on[j].name, race.gap(on[i], on[j]).toFixed(2), on[i].lat.toFixed(2), on[j].lat.toFixed(2), on[i].pass ? 'ip:' + on[i].pass.b.name : '', on[j].pass ? 'jp:' + on[j].pass.b.name : '', (path.pw[race.idxAt(on[i].d)] / CAR_W).toFixed(2)); }
       }
     }
     const done = race.finishOrder.length, dnf = race.racers.filter((r) => r.dnf).length;
     const pending = race.racers.filter((r) => r.pass).length;
-    const ok = done + dnf === 10 && overlaps === 0 && completed + pending >= passes;
+    const ok = done + dnf === 10 && overlaps === 0 && completed + pending >= passes && greenAt > 0 && greenAt < 15 && snaps === 0;
     if (!ok) failures++;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${type.padEnd(8)} seed ${seed}: ${path.length.toFixed(0)} m, ${t.toFixed(0)} s, finished ${done}, wrecked ${dnf}, overlaps ${overlaps}, overtakes won ${passes}/${overtakes}, completed ${completed}${seed === 2 ? ' (rain)' : ''}`);
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${type.padEnd(8)} seed ${seed}: ${path.length.toFixed(0)} m, ${t.toFixed(0)} s, finished ${done}, wrecked ${dnf}, overlaps ${overlaps}, overtakes won ${passes}/${overtakes}, completed ${completed}, contacts ${contacts}, snaps ${snaps}, green ${greenAt.toFixed(1)} s, pole ${race.qualifying[0].racer.name} ${race.qualifying[0].time.toFixed(1)} s${seed === 2 ? ' (rain)' : ''}`);
     allEvents.push(...seenEvents);
   }
 }

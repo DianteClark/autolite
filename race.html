@@ -169,6 +169,14 @@
   #credits p { margin: 0; line-height: 1.5; font-size: 14px; color: #F2F2F5; }
   .go.alt { background: #23252F; color: #F2F2F5; border: 2px solid #343745; }
   #result-cash { font-size: 20px; font-weight: 800; color: #7FD46A; }
+  #q-list { margin: 0; padding: 0; list-style: none; max-height: 46vh; overflow: auto; font-size: 15px; }
+  #q-list li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #343745; align-items: baseline; }
+  #q-list li span { width: 24px; color: #A3A7B7; font-weight: 700; } #q-list li b { flex: 1; font-weight: 600; }
+  #q-list li em { font-style: normal; font-variant-numeric: tabular-nums; color: #A3A7B7; font-size: 13px; }
+  #q-list li.me { color: #F5C542; } #q-list li.me b { font-weight: 800; }
+  #q-list li.pole em { color: #5ED3E0; }
+  #count.roll { font-size: 30px; letter-spacing: 3px; text-align: center; white-space: nowrap; }
+  #count.roll small { display: block; font-size: 13px; letter-spacing: 0; color: #F2F2F5; font-weight: 700; margin-top: 6px; text-shadow: 0 2px 0 #0b0c12; }
   #result-list { margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow: auto; font-size: 15px; }
   #result-list li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #343745; }
   #result-list li span { width: 24px; color: #A3A7B7; font-weight: 700; }
@@ -334,6 +342,14 @@
   <p class="small muted">Inspired by Japanese mountain-pass racing.</p>
 </div>
 
+<!-- qualifying: one flying lap each sets the order for the rolling start -->
+<div id="quali" class="sheet panel hidden">
+  <h1>Qualifying</h1>
+  <p id="q-sub" class="small muted"></p>
+  <ol id="q-list"></ol>
+  <button id="q-go" class="go" type="button">Rolling start</button>
+</div>
+
 <div id="results" class="sheet panel hidden">
   <h1 id="result-title"></h1>
   <div id="result-cash"></div>
@@ -345,6 +361,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-030137"></script>
+<script type="module" src="src/race.js?v=20261205-032006"></script>
 </body>
 </html>

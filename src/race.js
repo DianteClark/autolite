@@ -2,17 +2,17 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-030137';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-030137';
-import { STEP } from './lib/courses.js?v=20261205-030137';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-030137';
-import { IsoView } from './lib/view.js?v=20261205-030137';
-import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-030137';
-import { makeCar } from './game/style.js?v=20261205-030137';
-import { createFx } from './game/fx.js?v=20261205-030137';
-import * as G from './game/profile.js?v=20261205-030137';
-import * as S from './game/saves.js?v=20261205-030137';
-import { createAudio } from './game/audio.js?v=20261205-030137';
+import { setSeed, rng } from './lib/rng.js?v=20261205-032006';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-032006';
+import { STEP } from './lib/courses.js?v=20261205-032006';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-032006';
+import { IsoView } from './lib/view.js?v=20261205-032006';
+import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-032006';
+import { makeCar } from './game/style.js?v=20261205-032006';
+import { createFx } from './game/fx.js?v=20261205-032006';
+import * as G from './game/profile.js?v=20261205-032006';
+import * as S from './game/saves.js?v=20261205-032006';
+import { createAudio } from './game/audio.js?v=20261205-032006';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -252,7 +252,7 @@ function hud(dt) {
   }
   lastPlace = player.place;
   if (placeFlash > 0 && (placeFlash -= dt) <= 0) { setClass('pos', 'up', false); setClass('pos', 'down', false); }
-  const racing = phase === 'race' && !player.finished && !player.dnf;
+  const racing = phase === 'race' && race.green && !player.finished && !player.dnf;
   setText('nitro-n', `×${player.nitro}`); setClass('nitro', 'off', !racing || player.nitro <= 0);
   setText('risk-n', `×${player.risk}`); setClass('risk', 'off', !racing || (player.risk <= 0 && !player.riskOn));
   setClass('risk', 'on', player.riskOn);
@@ -260,7 +260,7 @@ function hud(dt) {
   // overtake button: ready (yellow), waiting for room (grey, how far to the next passing place),
   // or nothing to do (grey, no odds)
   target = racing ? race.carAhead(player, 7) : null;
-  let ready = false, odds = '', sub = racing ? 'Clear road ahead' : '';
+  let ready = false, odds = '', sub = racing ? 'Clear road ahead' : phase === 'race' && !race.green ? 'Rolling start · hold position' : '';
   if (target) {
     const room = race.freeLane(player) !== null, pct = race.overtakeChance(player, target);
     odds = `${pct}%`;
@@ -343,24 +343,30 @@ function handleEvents() {
   for (const e of race.events) {
     const involvesMe = !!player && ((e.a && e.a.isPlayer) || (e.b && e.b.isPlayer));
     if (attract) { // behind the menus: just the spectacle
-      if (e.type === 'overtake' && !e.ok) { const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position; fx.sparks(tmp.set((ga.x + gb.x) / 2, path.y, (ga.z + gb.z) / 2)); }
+      if (e.type === 'overtake' && e.contact) { const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position; fx.sparks(tmp.set((ga.x + gb.x) / 2, path.y, (ga.z + gb.z) / 2)); }
       if (e.type === 'battle' || (e.type === 'overtake' && e.ok)) keyMoment(e.a, 2.5, e.b);
+      continue;
+    }
+    if (e.type === 'green') {
+      $('count').textContent = 'GO!'; setClass('count', 'roll', false);
+      setTimeout(() => setClass('count', 'hidden', true), 900);
+      audio.beep(1320, 0.35, 0.3); buzz(30);
       continue;
     }
     if (e.type === 'overtake') {
       const mine = e.a.isPlayer;
-      if (!e.ok) { // the cars touch: sparks between them
+      if (e.contact) { // the cars touch: sparks between them
         const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position;
         fx.sparks(tmp.set((ga.x + gb.x) / 2, path.y, (ga.z + gb.z) / 2));
       }
       if (involvesMe) {
         const good = mine === e.ok;
         // a won overtake is announced when it starts; 'passed' below confirms it once the car is by
-        toast(mine ? (e.ok ? `Going past ${e.b.name}… (${e.chance}%)` : `Blocked by ${e.b.name} (${e.chance}%)`)
+        toast(mine ? (e.ok ? `Going past ${e.b.name}… (${e.chance}%)` : `${e.contact ? 'Contact! ' : ''}${e.b.name} shut the door (${e.chance}%)`)
           : (e.ok ? `${e.a.name} is coming past` : `You held off ${e.a.name}`), good ? 'good' : 'bad');
         keyMoment(e.a, 2.6, e.b);
-        if (mine && !e.ok) { shake = 0.35; buzz(60); }
-        if (!e.ok) audio.play('hit', { volume: 0.7 });
+        if (mine && e.contact) { shake = 0.35; buzz(60); }
+        if (e.contact) audio.play('hit', { volume: 0.7 });
       } else if (Math.abs(race.gap(player, e.a)) < 25) keyMoment(e.a, 2.0, e.b);
     } else if (e.type === 'passed' && involvesMe) {
       toast(e.a.isPlayer ? `Passed ${e.b.name}!` : `${e.a.name} got past you`, e.a.isPlayer ? 'good' : 'bad');
@@ -482,15 +488,16 @@ async function showPreview() {
 // ---------- flow ----------
 // Screens: title → menu → garage → race → results → garage … Behind every menu a race of rivals
 // runs by itself (attract mode), so the app always has something moving.
-const SCREENS = ['title', 'menu', 'newname', 'profiles', 'pdetail', 'settings', 'credits', 'garage', 'results'];
+const SCREENS = ['title', 'menu', 'newname', 'profiles', 'pdetail', 'settings', 'credits', 'garage', 'quali', 'results'];
 let screen = 'title';
 function show(id) {
-  screen = id;
+  screen = id || 'race';
   for (const s of SCREENS) setClass(s, 'hidden', s !== id);
   if (id === 'garage') { renderGarage(); $('g-name').textContent = profile.driver.name; }
   measure();
 }
-let phase = 'attract', countdown = -2, lastBeep = 0, attractBusy = false;
+let phase = 'attract', countdown = -2, lastBeep = 0, attractBusy = false, courseType = 'mountain';
+const COURSE_NAME = { mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit' };
 async function startAttract() {
   if (attractBusy) return;
   attractBusy = true; attract = true; phase = 'attract';
@@ -517,7 +524,8 @@ async function newRace() {
   const w = $('weather').value;
   weather = w === 'random' ? pick(['clear', 'clear', 'rain', 'night']) : w;
   applyWeather(weather);
-  await buildCourse($('course').value, $('size').value);
+  courseType = $('course').value;
+  await buildCourse(courseType, $('size').value);
   await buildField();
   moment = null; lastPlace = 0;
   race.racers.forEach(placeCar);
@@ -525,13 +533,28 @@ async function newRace() {
   const g = looks.get(player).group;
   view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom(); view.jump();
   fx.setWeather(weather, g.position);
-  setClass('loading', 'hidden', true); setClass('hud', 'hidden', false); setClass('controls', 'hidden', false);
+  setClass('loading', 'hidden', true);
   playerRing.visible = true;
+  // qualifying results: the order everyone rolls out in
+  const pole = race.qualifying[0].time, fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  $('q-list').innerHTML = race.qualifying.map(({ racer, time }, k) => `<li class="${racer.isPlayer ? 'me' : ''} ${k === 0 ? 'pole' : ''}"><span>${k + 1}</span><b>${racer.isPlayer ? racer.name + ' (you)' : racer.name}</b><em>${k === 0 ? fmt(time) + ' · pole' : '+' + (time - pole).toFixed(2)}</em></li>`).join('');
+  $('q-sub').textContent = `${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + (weather === 'rain' ? 'rain' : 'night') : ''}. Fastest lap starts at the front. You start P${player.grid}.`;
+  phase = 'quali'; show('quali');
+  audio.play('confirm', { volume: 0.5 });
+}
+// Rolling start: everyone eases off the grid in single file at pace; when the last car crosses
+// the line it's green and the race is on.
+$('q-go').addEventListener('click', () => {
+  if (phase !== 'quali') return;
+  show(null);
+  setClass('hud', 'hidden', false); setClass('controls', 'hidden', false);
   measure();
-  phase = 'countdown'; countdown = 3.5; lastBeep = 0;
+  phase = 'race'; countdown = -2;
+  $('count').innerHTML = 'ROLLING START<small>No passing until the last car crosses the line</small>';
+  setClass('count', 'roll', true); setClass('count', 'hidden', false);
   audio.music('race'); audio.engineOn();
   if (weather !== 'clear') toast(weather === 'rain' ? 'Rain: less grip for everyone' : 'Night race', 'good');
-}
+});
 function endRace() {
   if (phase === 'done') return;
   phase = 'done';

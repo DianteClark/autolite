@@ -18,6 +18,22 @@ running behind every menu.
   taps, buying, passes, failed passes, nitro, skills, wrecks and the finish; an engine note
   that follows your speed. On iPhone, the silent switch mutes it.
 
+**Qualifying and the rolling start** (as in MF Ghost). Before each race every car runs one
+flying lap alone on the same speed model as the race, with a little driver inconsistency
+(less with more Control). The fastest starts at the front. The field then rolls off single
+file behind the start line at pace (about 32 km/h on the speedo), with no passing, nitro or
+Risk. When the last car crosses the line it goes green and everyone is off. Courses are about
+35% longer to make room for this.
+
+**Traffic.** Cars never jump on screen: a car that gets too close to the one ahead is held to
+its speed and, if they would touch, eased back over a few frames. A car alongside another
+drops in behind early when the road ahead closes to single file (looking further ahead the
+faster it goes). Rivals pick their moments: they wait behind for a while, only go for it when
+the odds are good enough for their Nerve and there's room, and wait several seconds before
+trying again. A failed move usually means the defender shuts the door and the attacker lifts;
+actual contact (sparks, damage) happens about a third of the time, more with low Control, in
+the rain or with Risk on.
+
 **Road widths.** Single-file squeezes are short pinch points; most of every course fits two
 cars side by side (mountain pass about 12% single-file, lake 9%, island 5%, seaside 3%), and
 any straight stretch of 25 m widens to a passing place.

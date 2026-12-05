@@ -1,14 +1,14 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-030137';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-030137';
+import { rng } from './rng.js?v=20261205-032006';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-032006';
 
 export const STEP = 0.25; // metres between centreline samples
 
 // ---------- public-road courses ----------
 // Inspired by mountain passes, lake loops, peninsulas and coastal highways. Every course is a
 // closed loop so the field keeps lapping; widths drift between a one-lane squeeze and 3.5 cars.
-const SCALE = { s: 0.6, m: 1, l: 1.6, xl: 2.4 };
+const SCALE = { s: 0.8, m: 1.35, l: 2.1, xl: 3 }; // long enough for a rolling start before the racing
 
 // Turn a list of [x, z] control points into evenly spaced centreline samples. The curve is
 // smoothed until its tightest bend is at least MIN_BEND metres, which removes kinks.
@@ -254,7 +254,7 @@ export function islandShape(rFn, extra, y, color) {
 // ---------- race circuit (Racing Kit pieces) ----------
 // Target piece counts per size. A small random layout is found first, then stretched
 // by adding straights in opposite-facing pairs, which keeps the loop closed.
-const SIZES = { s: 14, m: 24, l: 38, xl: 56 };
+const SIZES = { s: 20, m: 32, l: 50, xl: 72 };
 function step(x, z, th, p) {
   const c = Math.cos(th), s = Math.sin(th);
   let lx = 0, lz = 4, dt = 0;
