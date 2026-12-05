@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-064811';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-064811';
+import { rng } from './rng.js?v=20261205-065433';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-065433';
 
 export const STEP = 0.25; // metres between centreline samples
 

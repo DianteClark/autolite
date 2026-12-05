@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-064811';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-064811';
-import { STEP } from './lib/courses.js?v=20261205-064811';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-064811';
-import { IsoView } from './lib/view.js?v=20261205-064811';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-064811';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-064811';
+import { setSeed, rng } from './lib/rng.js?v=20261205-065433';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-065433';
+import { STEP } from './lib/courses.js?v=20261205-065433';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-065433';
+import { IsoView } from './lib/view.js?v=20261205-065433';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-065433';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-065433';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-064811';
-import * as G from './game/profile.js?v=20261205-064811';
-import * as S from './game/saves.js?v=20261205-064811';
-import * as SN from './game/season.js?v=20261205-064811';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-064811';
-import { createAudio } from './game/audio.js?v=20261205-064811';
+import { createFx } from './game/fx.js?v=20261205-065433';
+import * as G from './game/profile.js?v=20261205-065433';
+import * as S from './game/saves.js?v=20261205-065433';
+import * as SN from './game/season.js?v=20261205-065433';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-065433';
+import { createAudio } from './game/audio.js?v=20261205-065433';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -106,7 +106,7 @@ let world = null, path = null, laps = 2, weather = 'clear';
 async function buildCourse(type, size) {
   if (world) { scene.remove(world.group); disposeGroup(world.group); }
   world = await buildWorld({ type, size, scenery: settings.quality === 'low' ? 140 : 220 });
-  path = world.path; laps = LAPS[size]; buildLamps();
+  path = world.path; laps = LAPS[size]; buildLamps(); fx.setSurface(path.style);
   scene.add(world.group);
   ground.material.color.set(world.ground.color); ground.position.y = world.ground.y;
   view.chooseYaw(world.framePts);
@@ -161,7 +161,7 @@ async function buildField(rivalsOnly = false, roster = null, reverseGrid = false
     car.group.scale.setScalar(CAR_W / car.width);
     car.flame = new THREE.Mesh(flameGeo, racer.style && racer.style.flame ? new THREE.MeshBasicMaterial({ color: racer.style.flame, transparent: true, opacity: 0.85 }) : flameMat);
     car.flame.position.z = car.rear; car.flame.visible = false;
-    car.group.add(car.flame);
+    car.group.add(car.flame); car.bob0 = Math.random() * 6;
     fx.attachLights(car);
     scene.add(car.group);
     looks.set(racer, car);
@@ -194,7 +194,14 @@ function placeCar(r) {
   car.airborne = fly.air;
   car.group.position.set(x + r.lat * Math.cos(h), fly.y, z - r.lat * Math.sin(h));
   car.group.rotation.order = 'YXZ';
-  car.group.rotation.x = fly.air ? -Math.atan(fly.vy / Math.max(4, r.v)) * 0.8 : -Math.atan(grade);
+  // weight transfer: nose dips under braking, squats on the throttle; the body leans out of bends
+  const accel = (r.v - (car.lastV ?? r.v)) / Math.max(1 / 120, dtc || 1 / 60); car.lastV = r.v;
+  car.pitch = (car.pitch || 0) + ((Math.max(-0.05, Math.min(0.07, -accel * 0.006))) - (car.pitch || 0)) * 0.15;
+  const ci = Math.floor(r.d / STEP) % path.n; let bend = path.ph[(ci + 8) % path.n] - path.ph[ci]; bend = Math.atan2(Math.sin(bend), Math.cos(bend)) / 2;
+  car.roll = (car.roll || 0) + (Math.max(-0.09, Math.min(0.09, bend * r.v * r.v * 0.004)) - (car.roll || 0)) * 0.12;
+  car.group.rotation.x = (fly.air ? -Math.atan(fly.vy / Math.max(4, r.v)) * 0.8 : -Math.atan(grade)) + car.pitch;
+  car.group.rotation.z = car.roll;
+  if (!fly.air && r.v > 3) car.group.position.y += Math.sin(r.d * 3.1 + car.bob0) * 0.006 * Math.min(1, r.v / 15);
   // a little steer while changing lanes, and the nose swung into the bend while drifting
   // (capped, and gentler while passing or being passed, so nobody looks like they're spinning out)
   const beingPassed = r.pass || race.racers.some((o) => o.pass && o.pass.b === r);
@@ -349,7 +356,7 @@ function drawMinimap() {
   }
 }
 
-let target = null, lastPlace = 0, placeFlash = 0, driftRun = 0;
+let target = null, lastPlace = 0, placeFlash = 0, driftRun = 0, tireWarned = false;
 const freshStats = () => ({ combo: 0, bestCombo: 0, lastPass: -99, comboCash: 0, rattled: 0 });
 let stats = freshStats();
 // pause and fast-forward
@@ -391,6 +398,7 @@ function hud(dt) {
   // flash the position green or red when it changes
   if (lastPlace && player.place !== lastPlace && phase === 'race') {
     setClass('pos', 'up', player.place < lastPlace); setClass('pos', 'down', player.place > lastPlace); placeFlash = 0.8;
+    const pe = $('pos'); pe.classList.remove('pop'); void pe.offsetWidth; pe.classList.add('pop');
   }
   lastPlace = player.place;
   if (placeFlash > 0 && (placeFlash -= dt) <= 0) { setClass('pos', 'up', false); setClass('pos', 'down', false); }
@@ -400,6 +408,12 @@ function hud(dt) {
   setText('risk-n', `×${player.risk}`); setClass('risk', 'off', !racing || (player.risk <= 0 && !player.riskOn));
   setClass('risk', 'on', player.riskOn);
   setClass('speedlines', 'on', player.surgeT > 0 || player.zoneT > 0 || player.pushT > 0);
+  // the faster you go, the more the edges of the screen darken
+  setStyle('vignette', 'opacity', (Math.max(0, Math.min(0.55, (player.v - 15) / 12 + (player.pushT > 0 ? 0.2 : 0)))).toFixed(2));
+  // worn tires: the readout pulses red, and once a race a nudge towards Save
+  const worn = racing && player.wear > 70;
+  setClass('tirev', 'low', worn); setClass('pace', 'low', worn && player.pace >= 0);
+  if (worn && !tireWarned) { tireWarned = true; toast('Tires are going off: tap Pace to save them', 'bad'); buzz([20, 40, 20]); }
   setClass('speedlines', 'tow', player.towT > 0 && player.surgeT <= 0);
   drawMinimap();
   // drift popups: when a slide ends, how far it went
@@ -428,7 +442,7 @@ function hud(dt) {
     else {
       mode = 'wait'; label = target.mistakeT > 0 ? 'They slipped!' : 'Pressure';
       const m = race.nextPassingPlace(player.d, player);
-      sub = `${target.name} ${Math.round(target.pressure)}% rattled · ${m === Infinity ? 'no room' : m < 8 ? 'opening up' : 'room in ' + Math.round(m / 10) * 10 + ' m'}`;
+      sub = `${target.mistakeT > 0 ? `${target.name} is off line` : `${target.name} ${Math.round(target.pressure)}% rattled`} · ${m === Infinity ? 'no room' : m < 8 ? 'opening up' : 'room in ' + Math.round(m / 10) * 10 + ' m'}`;
     }
     setText('tag', `${target.name} · ${mode === 'ready' ? pct + '%' : Math.round(target.pressure) + '% rattled'}`);
   } else if (racing) {
@@ -781,7 +795,7 @@ async function newRace(route = null) {
   else if (route && route.daily) { setSeed(route.seed + 1); await buildField(); }
   else if (route) await buildField(false, SN.roundRivals(profile.season, route), route.twist === 'reverse');
   else await buildField();
-  moment = null; lastPlace = 0; finalLapShown = false; nemesisMoments = 0; stats = freshStats(); stormed = false; driftRun = 0; setFF(false); paused = false;
+  moment = null; lastPlace = 0; finalLapShown = false; tireWarned = false; nemesisMoments = 0; stats = freshStats(); stormed = false; driftRun = 0; setFF(false); paused = false;
   buildMinimap(); rec.frames = []; rec.moments = []; rec.next = 0;
   race.racers.forEach(placeCar);
   setCam('follow');
@@ -874,17 +888,40 @@ function endRace() {
   $('result-cash').textContent = player.dnf ? 'No prize money · the car needs repairs' : `+$${prize}${player.damage >= 1 ? ` · ${Math.round(player.damage)}% damage to repair` : ''}`;
   const gained = player.grid - (pi + 1);
   if (!player.dnf) $('result-cash').textContent += ` · ${gained > 0 ? `gained ${gained} place${gained > 1 ? 's' : ''}` : gained < 0 ? `lost ${-gained}` : 'held your place'}`;
-  $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span>${r.name}${r.skills.length ? ` <small class="muted">${SKILLS[r.skills[0]].label}</small>` : ''}${r.dnf ? ' · out' : ''}</li>`).join('');
+  // the podium: the top three on their steps, and confetti if you're one of them
+  $('podium').innerHTML = [1, 0, 2].map((k) => rows[k] ? `<div class="step s${k + 1} ${rows[k].isPlayer ? 'me' : ''}">${face(rows[k].name, 64)}<b>${esc(rows[k].name)}</b><i>${k + 1}</i></div>` : '').join('');
+  if (!player.dnf && pi < 3) confetti(pi === 0 ? 90 : 45);
+  countUp($('result-cash'), prize);
+  $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span><i class="face-sm">${face(r.name, 22)}</i>${r.name}${r.skills.length ? ` <small class="muted">${SKILLS[r.skills[0]].label}</small>` : ''}${r.dnf ? ' · out' : ''}</li>`).join('');
   $('result-season').innerHTML = round ? seasonResultHtml(round) : '';
-  setClass('minimap', 'hidden', true); setClass('ticker', 'hidden', true); setClass('tip', 'hidden', true); setFF(false);
+  setClass('minimap', 'hidden', true); setClass('ticker', 'hidden', true); setClass('tip', 'hidden', true); setFF(false); setStyle('vignette', 'opacity', '0');
   $('again').textContent = round ? 'Continue' : offer && offer.daily ? 'Done' : 'Race again';
-  setClass('setup', 'hidden', !!round || !!(offer && offer.daily));
-  setClass('setup', 'hidden', !!round); setClass('again', 'wide', !!round);
+  setClass('setup', 'hidden', !!round || !!(offer && offer.daily)); setClass('again', 'wide', !!round || !!(offer && offer.daily));
   setClass('controls', 'hidden', true);
   targetRing.visible = false; setClass('tag', 'hidden', true); setClass('speedlines', 'on', false);
   if (prize) setTimeout(() => audio.play('coin', { volume: 0.7 }), 600);
   if (round && !round.made) setTimeout(() => audio.play('lose', { volume: 0.7 }), 900);
   show('results');
+}
+// Confetti: a burst of coloured paper over the results.
+function confetti(n) {
+  const box = $('confetti'); box.innerHTML = '';
+  const cols = ['#F5C542', '#EC4899', '#5ED3E0', '#7FD46A', '#F2F2F5', '#E5484D'];
+  for (let k = 0; k < n; k++) {
+    const p = document.createElement('i');
+    p.style.left = `${Math.random() * 100}%`; p.style.background = cols[k % cols.length];
+    p.style.animationDelay = `${Math.random() * 0.6}s`; p.style.animationDuration = `${1.8 + Math.random() * 1.6}s`;
+    p.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}px`); p.style.setProperty('--r', `${Math.random() * 900 - 450}deg`);
+    box.appendChild(p);
+  }
+  setTimeout(() => { box.innerHTML = ''; }, 4200);
+}
+// Count a cash figure up from zero inside an element's text ("+$123 …").
+function countUp(el, to) {
+  if (!to) return;
+  const rest = el.textContent.replace(/^\+\$\d+/, ''), t0 = performance.now();
+  const tick = (now) => { const f = Math.min(1, (now - t0) / 900), v = Math.round(to * (1 - (1 - f) ** 3)); el.textContent = `+$${v}${rest}`; if (f < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
 }
 $('start').addEventListener('click', () => newRace());
 $('again').addEventListener('click', () => {

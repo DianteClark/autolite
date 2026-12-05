@@ -1,7 +1,7 @@
 // Little effects: tire smoke and skid marks when drifting, sparks on contact, brake lights,
 // headlights at night, and rain. Everything is pooled, so a busy race allocates nothing.
 import * as THREE from 'three';
-import { glowTexture } from './style.js?v=20261205-064811';
+import { glowTexture } from './style.js?v=20261205-065433';
 
 const SMOKE = 90, SKIDS = 700, SPARKS = 240, RAIN = 700;
 
@@ -15,9 +15,12 @@ export function createFx(scene) {
     s.visible = false; s.renderOrder = 3; scene.add(s);
     smoke.push({ s, life: 0, max: 1 });
   }
-  let smokeNext = 0;
-  function puff(p, size = 0.7) {
+  let smokeNext = 0, smokeColor = 0xe8e8ee;
+  // drift spray takes the colour of the ground: sand in the canyon, snow on the pass
+  function setSurface(style) { smokeColor = { desert: 0xe0b27a, snow: 0xffffff, city: 0xc8ccd6 }[style] || 0xe8e8ee; }
+  function puff(p, size = 0.7, color = smokeColor) {
     const q = smoke[smokeNext++ % SMOKE];
+    q.s.material.color.setHex(color);
     q.s.position.copy(p); q.s.position.y += 0.2; q.life = q.max = 0.7 + Math.random() * 0.4; q.size = size;
     q.s.visible = true;
   }
@@ -151,5 +154,5 @@ export function createFx(scene) {
       rainGeo.attributes.position.needsUpdate = true;
     }
   }
-  return { attachLights, update, sparks, puff, setWeather, clear, tmp2 };
+  return { attachLights, update, sparks, puff, setWeather, setSurface, clear, tmp2 };
 }

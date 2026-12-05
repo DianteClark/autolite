@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-064811';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-064811';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-064811';
+import { rng } from './rng.js?v=20261205-065433';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-065433';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-065433';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -237,7 +237,7 @@ async function buildRoadTrack(style, opts) {
     if (autumn) return ['tree_default_fall', 'tree_oak_fall', 'tree_fat_fall', 'tree_cone_fall', 'tree_pineTallA', 'rock_tallA'][Math.floor(rng() * 6)];
     if (S === 'snow') return ['tree_pineTallA', 'tree_pineTallB', 'tree_pineRoundA', 'tree_pineRoundC', 'tree_pineDefaultA', 'rock_largeB'][Math.floor(rng() * 6)];
     if (S === 'mountain') return ['tree_pineDefaultA', 'tree_pineTallA', 'tree_pineRoundA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 6)];
-    if (S === 'desert') return ['cactus_tall', 'cactus_short', 'rock_tallA', 'rock_tallB', 'rock_largeC', 'stone_tallB', 'stone_tallE'][Math.floor(rng() * 7)];
+    if (S === 'desert') return ['cactus_tall', 'cactus_short', 'rock_tallA', 'rock_tallB', 'rock_largeC', 'rock_tallA'][Math.floor(rng() * 6)];
     if (S === 'city') return ['tree_default', 'plant_bushLarge'][Math.floor(rng() * 2)];
     return ['tree_default', 'tree_oak', 'tree_pineDefaultA', 'plant_bushLarge', 'rock_largeB'][Math.floor(rng() * 5)];
   };
