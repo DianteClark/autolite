@@ -1,19 +1,19 @@
 // Autolite race prototype: one race on a generated public-road course. The cars drive
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
-// nitro and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
+// pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-051751';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-051751';
-import { STEP } from './lib/courses.js?v=20261205-051751';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-051751';
-import { IsoView } from './lib/view.js?v=20261205-051751';
-import { createRace, RETRY_TIME, SKILLS, ATTACK_RANGE, THREAT_TIME, PUSH_TIME, PUSH_COOL, CHARGE_FULL } from './game/sim.js?v=20261205-051751';
-import { makeCar, glowTexture } from './game/style.js?v=20261205-051751';
-import { createFx } from './game/fx.js?v=20261205-051751';
-import * as G from './game/profile.js?v=20261205-051751';
-import * as S from './game/saves.js?v=20261205-051751';
-import * as SN from './game/season.js?v=20261205-051751';
-import { createAudio } from './game/audio.js?v=20261205-051751';
+import { setSeed, rng } from './lib/rng.js?v=20261205-054317';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-054317';
+import { STEP } from './lib/courses.js?v=20261205-054317';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-054317';
+import { IsoView } from './lib/view.js?v=20261205-054317';
+import { createRace, RETRY_TIME, SKILLS, ATTACK_RANGE, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-054317';
+import { makeCar, glowTexture } from './game/style.js?v=20261205-054317';
+import { createFx } from './game/fx.js?v=20261205-054317';
+import * as G from './game/profile.js?v=20261205-054317';
+import * as S from './game/saves.js?v=20261205-054317';
+import * as SN from './game/season.js?v=20261205-054317';
+import { createAudio } from './game/audio.js?v=20261205-054317';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -75,11 +75,14 @@ const lamps = new THREE.Group(); scene.add(lamps);
 const lampHeadMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd890, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 const lampPoolMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffc070, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
 const lampPoolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const tunnelLights = new THREE.Group(); scene.add(tunnelLights);
 function buildLamps() {
-  lamps.clear();
+  lamps.clear(); tunnelLights.clear();
   for (const l of path.lamps || []) {
-    const head = new THREE.Sprite(lampHeadMat); head.position.set(l.x, path.y + l.y, l.z); head.scale.setScalar(1.6); lamps.add(head);
-    const pool = new THREE.Mesh(lampPoolGeo, lampPoolMat); pool.position.set(l.x, path.y + 0.04, l.z); pool.scale.setScalar(7); pool.renderOrder = 1; lamps.add(pool);
+    const grp = l.tunnel ? tunnelLights : lamps;
+    const head = new THREE.Sprite(lampHeadMat); head.position.set(l.x, path.y + l.y, l.z); head.scale.setScalar(l.tunnel ? 1.1 : 1.6); grp.add(head);
+    const ry = l.tunnel ? l.y - 2.25 : world.heightAt(l.x, l.z) + 0.12;
+    const pool = new THREE.Mesh(lampPoolGeo, lampPoolMat); pool.position.set(l.x, path.y + ry, l.z); pool.scale.setScalar(l.tunnel ? 4 : 7); pool.renderOrder = 1; grp.add(pool);
   }
 }
 applyWeather('clear');
@@ -91,7 +94,7 @@ function ring(color, r0, r1, opacity) {
   scene.add(m); return m;
 }
 const playerRing = ring(0xf5c542, 0.95, 1.2, 0.95), targetRing = ring(0xe5484d, 0.8, 0.92, 0.6);
-// Nitro flame: a cyan cone behind the car, shared geometry.
+// Surge flame (Slipstream Master's surge, Push): a cyan cone behind the car, shared geometry.
 const flameGeo = new THREE.ConeGeometry(0.22, 0.9, 8).rotateX(-Math.PI / 2).translate(0, 0.35, -0.45);
 const flameMat = new THREE.MeshBasicMaterial({ color: 0x5ed3e0, transparent: true, opacity: 0.85 });
 
@@ -104,7 +107,7 @@ async function buildCourse(type, size) {
   scene.add(world.group);
   ground.material.color.set(world.ground.color); ground.position.y = world.ground.y;
   view.chooseYaw(world.framePts);
-  view.frame(world.framePts, path.y);
+  view.frame(world.framePts, path.y + (path.py ? path.py[0] : 0));
   const b = view.bounds, r = Math.max(...world.framePts.map(([x, z]) => Math.hypot(x - b.cx, z - b.cz))) + 10;
   sun.position.set(b.cx + 40, 80, b.cz + 25); sun.target.position.set(b.cx, 0, b.cz);
   Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 300 });
@@ -158,6 +161,12 @@ async function buildField(rivalsOnly = false, roster = null, reverseGrid = false
   star = race.racers[0]; starUntil = 0;
 }
 
+// Road surface height at distance d along the loop.
+function roadY(d) {
+  if (!path.py) return path.y;
+  const f = ((d / STEP) % path.n + path.n) % path.n, i = Math.floor(f), j = (i + 1) % path.n, t = f - i;
+  return path.y + path.py[i] + (path.py[j] - path.py[i]) * t;
+}
 // Position a car on the road, interpolating between centreline samples so it moves smoothly.
 const tmp = new THREE.Vector3();
 function placeCar(r) {
@@ -165,13 +174,24 @@ function placeCar(r) {
   let dh = path.ph[j] - path.ph[i]; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
   const h = path.ph[i] + dh * t;
   const x = path.px[i] + (path.px[j] - path.px[i]) * t, z = path.pz[i] + (path.pz[j] - path.pz[i]) * t;
-  car.group.position.set(x + r.lat * Math.cos(h), path.y, z - r.lat * Math.sin(h));
+  // height: on the road, or flying after a jump crest until it comes back down to it
+  const ry = roadY(r.d), grade = (roadY(r.d + 1) - roadY(r.d - 1)) / 2;
+  const fly = car.fly || (car.fly = { y: ry, vy: 0, air: false, lastD: r.d });
+  const ahead = (roadY(r.d + 1.2) - ry) / 1.2;
+  if (!fly.air && r.v > 6 && grade > 0.08 && ahead < grade - 0.25) { fly.air = true; fly.vy = r.v * grade * 0.9; fly.y = ry; r.air = 1; if (race.events) race.events.push({ type: 'jump', a: r }); }
+  const dtc = Math.max(0, Math.min(0.1, (r.d - fly.lastD + path.length) % path.length / Math.max(1, r.v))); fly.lastD = r.d;
+  if (fly.air) { fly.vy -= 14 * dtc; fly.y += fly.vy * dtc; if (fly.y <= ry) { fly.air = false; r.air = 0; fly.y = ry; if (race.events) race.events.push({ type: 'land', a: r }); } }
+  else fly.y = ry;
+  car.airborne = fly.air;
+  car.group.position.set(x + r.lat * Math.cos(h), fly.y, z - r.lat * Math.sin(h));
+  car.group.rotation.order = 'YXZ';
+  car.group.rotation.x = fly.air ? -Math.atan(fly.vy / Math.max(4, r.v)) * 0.8 : -Math.atan(grade);
   // a little steer while changing lanes, and the nose swung into the bend while drifting
   // (capped, and gentler while passing or being passed, so nobody looks like they're spinning out)
   const beingPassed = r.pass || race.racers.some((o) => o.pass && o.pass.b === r);
   const lim = beingPassed ? 0.18 : 0.45;
   car.group.rotation.y = h + Math.max(-lim, Math.min(lim, -(race.laneLat(r.lane, r.d) - r.lat) * 0.3 + r.drift * 0.9));
-  car.flame.visible = r.nitroT > 0;
+  car.flame.visible = r.surgeT > 0 || r.pushT > 0;
   if (car.flame.visible) car.flame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
 }
 
@@ -196,6 +216,8 @@ function updateCamera(dt) {
     } else if (camMode === 'follow') { [fx0, fz0] = at(player, 3 + player.v * 0.18); zoom = followZoom(); }
     else if (camMode === 'race' && moment && race.clock < moment.until) { [fx0, fz0] = at(moment.r, 0); zoom = followZoom() * 0.9; }
     view.tx = fx0; view.tz = fz0; view.tzoom = zoom;
+    const focusCar = (slow && moment) ? moment.r : attract ? star : camMode === 'follow' ? player : (moment && race.clock < moment.until ? moment.r : null);
+    view.ty = focusCar && looks.get(focusCar) ? looks.get(focusCar).group.position.y : path.y + (path.py ? path.py[0] : 0);
   }
   view.update(dt);
   if (shake > 0) { // a short shake when the player's overtake fails
@@ -278,7 +300,7 @@ const TIPS = {
   pressure: ['Pressure', "No room to pass? Stay right behind them. Their 'rattled' meter fills until they make a mistake, then strike."],
   block: ['Block!', 'A rival is attacking you. Tap the red button before the timer runs out to shut the door.'],
   push: ['Push', 'Clear road ahead: tap Push to drive harder for a few seconds and catch the next car. It wears your tires.'],
-  nitro: ['Nitro refills', 'Drifting, slipstreaming and passing fill the cyan line under Nitro. Full line = one more nitro.'],
+  pace: ['Pace', 'Attack is faster but eats tires; Save keeps them alive for the end. Rivals manage theirs too.'],
 };
 function tip(id) {
   settings.tips = settings.tips || {};
@@ -365,11 +387,12 @@ function hud(dt) {
   lastPlace = player.place;
   if (placeFlash > 0 && (placeFlash -= dt) <= 0) { setClass('pos', 'up', false); setClass('pos', 'down', false); }
   const racing = phase === 'race' && race.green && !player.finished && !player.dnf;
-  setText('nitro-n', `×${player.nitro}`); setClass('nitro', 'off', !racing || player.nitro <= 0);
+  setText('pace-lbl', `Pace: ${['Save', 'Steady', 'Attack'][player.pace + 1]}`); setText('pace-n', `${Math.round(100 - player.wear)}%`);
+  setClass('pace', 'attack', player.pace > 0); setClass('pace', 'save', player.pace < 0); setClass('pace', 'off', !racing);
   setText('risk-n', `×${player.risk}`); setClass('risk', 'off', !racing || (player.risk <= 0 && !player.riskOn));
   setClass('risk', 'on', player.riskOn);
-  setClass('speedlines', 'on', player.nitroT > 0 || player.zoneT > 0);
-  setClass('speedlines', 'tow', player.towT > 0 && player.nitroT <= 0);
+  setClass('speedlines', 'on', player.surgeT > 0 || player.zoneT > 0 || player.pushT > 0);
+  setClass('speedlines', 'tow', player.towT > 0 && player.surgeT <= 0);
   drawMinimap();
   // drift popups: when a slide ends, how far it went
   if (Math.abs(player.drift) > 0.12) driftRun += player.v * dt;
@@ -413,9 +436,7 @@ function hud(dt) {
   const ready = mode === 'ready';
   setText('ot-lbl', label); setText('ot-odds', odds); setText('ot-sub', sub);
   setStyle('ot-meter', 'width', `${Math.round(meter * 100)}%`);
-  if (mode === 'ready') tip('overtake'); else if (mode === 'push' && race.clock - race.greenAt > 8) tip('push');
-  setStyle('nitro-meter', 'width', `${Math.round(Math.min(1, player.charge / CHARGE_FULL) * 100)}%`);
-  setText('nitro-lbl', ready && player.nitro > 0 ? 'Nitro pass' : 'Nitro');
+  if (mode === 'ready') tip('overtake'); else if (mode === 'push' && race.clock - race.greenAt > 8) tip('push'); else if (player.wear > 35) tip('pace');
   // name tag over the targeted rival
   targetRing.visible = !!target;
   setClass('tag', 'hidden', !target);
@@ -423,7 +444,7 @@ function hud(dt) {
     const g = looks.get(target).group;
     tmp.set(g.position.x, g.position.y + 1.6, g.position.z).project(view.camera);
     $('tag').style.transform = `translate(${((tmp.x + 1) / 2 * appW()).toFixed(0)}px, ${((1 - tmp.y) / 2 * appH()).toFixed(0)}px) translate(-50%, -100%)`;
-    targetRing.position.set(g.position.x, path.y + 0.03, g.position.z);
+    targetRing.position.set(g.position.x, roadY(target.d) + 0.03, g.position.z);
   }
 }
 onTap('overtake', () => {
@@ -434,13 +455,11 @@ onTap('overtake', () => {
   if (race.clock - player.lastTry < RETRY_TIME) return;
   if (race.attemptOvertake(player, target) === 'blocked') { tip('pressure'); toast(`No room: stay close and rattle ${target.name}`, 'bad'); }
 });
-onTap('nitro', () => {
-  if (phase !== 'race') return;
-  const res = race.useNitro(player);
-  if (res === 'boxed') toast('Boxed in: save nitro for a passing place', 'bad');
-  else if (res === 'boost') { toast('Nitro!', 'good'); buzz(20); }
-  if (res === 'boost' || res === 'ok' || res === 'fail') audio.play('nitro', { volume: 0.6 });
-  else if (res === 'blocked') toast('No room to pass here', 'bad');
+onTap('pace', () => {
+  if (phase !== 'race' || !race.green || player.finished) return;
+  player.pace = player.pace === 0 ? 1 : player.pace === 1 ? -1 : 0;
+  buzz(10); tip('pace');
+  toast(['Saving tires', 'Steady pace', 'Attack! Tires will suffer'][player.pace + 1], player.pace > 0 ? 'bad' : 'good');
 });
 onTap('risk', () => { if (phase === 'race' && race.useRisk(player)) toast(`Risk ready: +${20 + player.nrv}% on your next overtake`, 'good'); });
 
@@ -485,7 +504,7 @@ function handleEvents() {
   for (const e of race.events) {
     const involvesMe = !!player && ((e.a && e.a.isPlayer) || (e.b && e.b.isPlayer));
     if (attract) { // behind the menus: just the spectacle
-      if (e.type === 'overtake' && e.contact) { const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position; fx.sparks(tmp.set((ga.x + gb.x) / 2, path.y, (ga.z + gb.z) / 2)); }
+      if (e.type === 'overtake' && e.contact) { const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position; fx.sparks(tmp.set((ga.x + gb.x) / 2, ga.y, (ga.z + gb.z) / 2)); }
       if (e.type === 'battle' || (e.type === 'overtake' && e.ok)) keyMoment(e.a, 2.5, e.b);
       continue;
     }
@@ -506,7 +525,6 @@ function handleEvents() {
       else if (Math.abs(race.gap(player, e.a)) < 30) popup(e.a, 'Ran wide!', 'pink');
       continue;
     }
-    if (e.type === 'charge') { if (e.a.isPlayer) { popup(e.a, '+1 NITRO', 'cyan'); audio.play('coin', { volume: 0.4, rate: 1.4 }); tip('nitro'); } continue; }
     if (e.type === 'fastest') {
       if (e.a.isPlayer) { popup(e.a, 'FASTEST LAP!', 'green'); toast('Fastest lap of the race!', 'good'); say(`Purple sector! ${e.a.name} sets the fastest lap!`); }
       else if (race.clock > race.greenAt + 20) say(`${e.a.name} goes fastest: ${e.time.toFixed(2)} s`);
@@ -516,7 +534,7 @@ function handleEvents() {
       const mine = e.a.isPlayer;
       if (e.contact) { // the cars touch: sparks between them
         const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position;
-        fx.sparks(tmp.set((ga.x + gb.x) / 2, path.y, (ga.z + gb.z) / 2));
+        fx.sparks(tmp.set((ga.x + gb.x) / 2, ga.y, (ga.z + gb.z) / 2));
       }
       if (involvesMe && !mine && !e.ok && e.blocked) { // the player shut the door
         toast(e.fizzled ? `${e.a.name} backs off` : `Blocked ${e.a.name}!`, 'good'); popup(player, 'DENIED!', 'green'); stats.combo = 0;
@@ -684,7 +702,7 @@ function show(id) {
 }
 let finalLapShown = false, nemesisMoments = 0;
 let phase = 'attract', countdown = -2, lastBeep = 0, attractBusy = false, courseType = 'mountain';
-const COURSE_NAME = { mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit' };
+const COURSE_NAME = { mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit', snow: 'Snow pass', desert: 'Desert canyon', city: 'City expressway' };
 async function startAttract() {
   if (attractBusy) return;
   attractBusy = true; attract = true; phase = 'attract';
@@ -694,7 +712,7 @@ async function startAttract() {
   audio.engineOff();
   setSeed(seed++);
   weather = pick(['clear', 'clear', 'night', 'rain', 'dusk']); applyWeather(weather);
-  await buildCourse(pick(['mountain', 'lake', 'seaside', 'island', 'circuit']), 'm');
+  await buildCourse(pick(['mountain', 'lake', 'seaside', 'island', 'circuit', 'snow', 'desert', 'city']), 'm');
   await buildField(true);
   race.racers.forEach(placeCar);
   moment = null; setCam('follow');
@@ -984,7 +1002,7 @@ $('m-credits').addEventListener('click', () => show('credits'));
 function dailyRoute() {
   const t = new Date(), date = `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`;
   let h = 7; for (const ch of date) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const courses = ['mountain', 'lake', 'island', 'seaside', 'circuit'], twists = ['none', 'sprint', 'endurance', 'midnight', 'sunset', 'storm', 'reverse'];
+  const courses = ['mountain', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'], twists = ['none', 'sprint', 'endurance', 'midnight', 'sunset', 'storm', 'reverse'];
   const twist = twists[h % twists.length], course = courses[(h >>> 4) % courses.length];
   const weather = twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : 'clear';
   return { daily: true, date, seed: h % 100000, course, twist, weather, size: twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm' };
@@ -1115,7 +1133,7 @@ function loop(now) {
     race.step(dt); handleEvents();
     race.racers.forEach(placeCar);
     updateCamera(real);
-    fx.update(dt, race.racers, looks, path.y, view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
+    fx.update(dt, race.racers, looks, roadY(player ? player.d : 0), view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
     if (race.racers.every((r) => r.finished || r.dnf) || race.clock > 300) startAttract(); // next show
   } else if (race && phase !== 'attract' && phase !== 'loading') {
     if (countdown > -1) {
@@ -1127,13 +1145,13 @@ function loop(now) {
       if (countdown <= 0 && phase === 'countdown') { phase = 'race'; buzz(30); }
     }
     if ((phase === 'race' || phase === 'done') && dt > 0) { race.step(dt); handleEvents(); stormCheck(); }
-    if (phase === 'race' && !player.finished && !player.dnf) audio.engineUpdate(player.v, player.nitroT > 0);
+    if (phase === 'race' && !player.finished && !player.dnf) audio.engineUpdate(player.v, player.surgeT > 0 || player.pushT > 0);
     race.racers.forEach(placeCar);
     const pg = looks.get(player).group;
-    playerRing.position.set(pg.position.x, path.y + 0.03, pg.position.z);
+    playerRing.position.set(pg.position.x, roadY(player.d) + 0.03, pg.position.z);
     hud(dt);
     updateCamera(real);
-    fx.update(dt, race.racers, looks, path.y, view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
+    fx.update(dt, race.racers, looks, roadY(player ? player.d : 0), view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
   } else view.update(real);
   renderer.render(scene, view.camera);
   if (screen === 'garage' && pv.car) { pv.car.group.rotation.y += real * 0.8; pv.renderer.render(pv.scene, pv.camera); }
@@ -1159,4 +1177,4 @@ setSeed(seed);
 await startAttract();
 requestAnimationFrame(loop);
 // for poking at the race from the browser console
-window.autolite = { get race() { return race; }, get player() { return player; }, get phase() { return phase; }, get screen() { return screen; }, mesh: (r) => looks.get(r).group };
+window.autolite = { get race() { return race; }, get path() { return path; }, view, setCam: (m) => setCam(m), get player() { return player; }, get phase() { return phase; }, get screen() { return screen; }, mesh: (r) => looks.get(r).group };

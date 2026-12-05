@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-051751';
-import { SKILLS } from './sim.js?v=20261205-051751';
+import { rng } from '../lib/rng.js?v=20261205-054317';
+import { SKILLS } from './sim.js?v=20261205-054317';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -32,7 +32,7 @@ const PAINTS = ['#e5484d', '#f08a3c', '#f5c542', '#7fd46a', '#3ec7c2', '#3b82f6'
 
 // Boons: run-only perks drafted after each round. `max` is how many times one can stack.
 export const PERKS = {
-  bottle: { label: 'Spare Bottle', what: '+1 nitro charge every race', max: 3 },
+  launch: { label: 'Short Gears', what: 'Turbo +1: harder acceleration out of bends', max: 2 },
   gambler: { label: "Gambler's Spirit", what: '+1 Risk boost every race', max: 2 },
   apex: { label: 'Late Apex', what: '+8% overtakes in bends', max: 3 },
   straight: { label: 'Full Throttle', what: '+8% overtakes on straights', max: 3 },
@@ -59,7 +59,7 @@ export const TWISTS = {
   midnight: { label: 'Midnight Run', what: 'Night race under the street lamps. +50% prize.' },
   sunset: { label: 'Golden Hour', what: 'Racing into the sunset. +25% prize.' },
 };
-const COURSES = ['mountain', 'lake', 'island', 'seaside', 'circuit'];
+const COURSES = ['mountain', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'];
 const pick = (a) => a[Math.floor(rng() * a.length)];
 const shuffle = (a) => a.map((x) => [rng(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
 const clampStat = (v) => Math.max(1, Math.min(10, Math.round(v)));
@@ -100,7 +100,7 @@ export function routeOffers(s) {
     const twist = final && k === 0 ? 'grudge' : rng() < 0.25 ? 'none' : twists[k];
     const size = twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm';
     const weather = twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : twist === 'storm' ? 'clear' : rng() < 0.12 ? 'night' : rng() < 0.15 ? 'dusk' : rng() < 0.12 ? 'rain' : 'clear';
-    return { course: courses[k], size, weather, twist };
+    return { course: courses[k], size, weather: courses[k] === 'city' && weather === 'clear' && rng() < 0.7 ? 'night' : weather, twist };
   });
 }
 
@@ -119,7 +119,7 @@ export function roundRivals(s, offer) {
 // Boons change the player's entrant for every race this season.
 export function applyPerks(e, s) {
   const n = (id) => s.perks[id] || 0;
-  e.turbo = (e.turbo || 0) + n('bottle');
+  e.turbo = (e.turbo || 0) + n('launch');
   e.extraRisk = n('gambler');
   e.otBend = 8 * n('apex'); e.otStraight = 8 * n('straight');
   e.eng = Math.min(10, e.eng + n('ignition')); e.grip = Math.min(10, e.grip + n('rubber')); e.arm = Math.min(10, e.arm + 2 * n('cage'));
@@ -246,7 +246,7 @@ export function describeEvent(ev) {
     case 'challenge': return { title: `${ev.rival} throws down`, text: `${ev.rival} corners you in the pits: "Next round. You and me. Loser pays."`, choices: [
       { label: 'Accept: $200 on it', sub: `Finish ahead of ${ev.rival} next round` }, { label: 'Accept: $400 on it', sub: 'Double or nothing' }, { label: 'Ignore them', sub: 'No bet' }] };
     case 'mechanic': return { title: 'Old mechanic', text: 'A retired pit chief offers to look over your car. "On the house, kid. Pick one."', choices: [
-      { label: 'Fix the bodywork', sub: 'Repair 60% of damage' }, { label: 'Hide a spare bottle', sub: '+1 nitro every race this season' }] };
+      { label: 'Fix the bodywork', sub: 'Repair 60% of damage' }, { label: 'Re-gear the gearbox', sub: 'Turbo +1 for the season: punchier out of bends' }] };
     case 'nightdrive': return { title: 'Midnight practice', text: 'The pass is empty at 3 a.m. You could drive it alone… or sleep.', choices: [
       { label: 'Drive all night', sub: 'Control +1 permanently, but your car takes 15% damage' }, { label: 'Get some sleep', sub: '+1 boon reroll' }] };
     default: return { title: 'Rumours in the paddock', text: 'Word is the nemesis is struggling with their tires this week.', choices: [
@@ -266,7 +266,7 @@ export function resolveEvent(s, k, p, car) {
       if (k === 1) return pay(200) ? (takePerk(s, 'rubber', p, car), 'Tires +1 for the season') : 'Not enough cash';
       return '';
     case 'challenge': if (k < 2) { s.challenge = { name: ev.rival, stake: k ? 400 : 200 }; return `Bet on: beat ${ev.rival}`; } return '';
-    case 'mechanic': if (k === 0) { car.damage = Math.round(car.damage * 0.4); return 'Bodywork fixed'; } s.perks.bottle = (s.perks.bottle || 0) + 1; return '+1 nitro every race';
+    case 'mechanic': if (k === 0) { car.damage = Math.round(car.damage * 0.4); return 'Bodywork fixed'; } s.perks.launch = (s.perks.launch || 0) + 1; return 'Shorter gears fitted';
     case 'nightdrive': if (k === 0) { p.driver.ctl = Math.min(10, p.driver.ctl + 1); car.damage = Math.min(100, car.damage + 15); return 'Control +1'; } s.rerolls++; return '+1 reroll';
     default:
       if (k === 0) { if (!pay(250)) return 'Not enough cash'; p.driver.rc = Math.min(10, p.driver.rc + 1); return 'Racecraft +1'; }

@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-051751';
-import * as S from './saves.js?v=20261205-051751';
+import { SKILLS } from './sim.js?v=20261205-054317';
+import * as S from './saves.js?v=20261205-054317';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -27,7 +27,7 @@ export const DRIVER_SKILLS = [
 ];
 // Bolt-ons: each is bought per car. Weight changes are in kg.
 export const MODS = {
-  turbo: { label: 'Turbo', what: '+1 nitro charge per race (two levels)', price: [260, 420], max: 2 },
+  turbo: { label: 'Turbo', what: 'Harder acceleration out of bends, a little more top speed (two levels)', price: [260, 420], max: 2 },
   aero: { label: 'Rear spoiler', what: '+5% grip in bends, -3% top speed', price: [180], max: 1, kg: 10 },
   carbonHood: { label: 'Carbon hood', what: '-40 kg: quicker everywhere', price: [220], max: 1, kg: -40 },
   carbonRoof: { label: 'Carbon roof', what: '-30 kg, lower centre of gravity', price: [200], max: 1, kg: -30 },

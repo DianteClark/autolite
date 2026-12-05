@@ -67,9 +67,8 @@
   #overtake small { display: block; font-size: 12px; font-weight: 600; margin-top: 4px; }
   #ot-odds { font-size: 26px; position: relative; }
   #overtake > span { position: relative; } #ot-lbl { font-size: 17px; }
-  #ot-meter, #nitro-meter { position: absolute; left: 0; bottom: 0; top: 0; width: 0; pointer-events: none; transition: width 0.15s linear; }
+  #ot-meter { position: absolute; left: 0; bottom: 0; top: 0; width: 0; pointer-events: none; transition: width 0.15s linear; }
   #ot-meter { background: #0000001F; } #overtake.off #ot-meter { background: #F5C54233; }
-  #nitro-meter { top: auto; height: 4px; background: #5ED3E0; }
   #overtake.threat { background: #E5484D !important; color: #fff !important; animation: throb 0.35s ease-in-out infinite alternate; }
   #overtake.threat #ot-meter { background: #0000002A; }
   #overtake.push { background: #5ED3E0 !important; color: #16171F !important; }
@@ -90,7 +89,8 @@
   #tip { position: absolute; left: 12px; right: 12px; z-index: 7; background: #F5C542EE; color: #16171F; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px;
     box-shadow: 0 6px 18px #0007; font-size: 12px; line-height: 1.35; }
   #tip b { font-size: 13px; } #tip button { display: none; align-self: flex-end; border: 0; background: #16171F; color: #F5C542; font-weight: 800; border-radius: 6px; padding: 6px 12px; }
-  #nitro { border-color: #5ED3E0 !important; color: #5ED3E0 !important; }
+  #pace { border-color: #5ED3E0 !important; color: #5ED3E0 !important; font-size: 15px !important; }
+  #pace.attack { border-color: #F0646C !important; color: #F0646C !important; } #pace.save { border-color: #7FD46A !important; color: #7FD46A !important; }
   #risk.on { border-color: #F5C542 !important; color: #F5C542 !important; }
 
   #toast { position: absolute; left: 50%; top: 120px; transform: translate(-50%, 0) scale(0.92); padding: 7px 12px; border-radius: 8px; font-size: 14px;
@@ -148,7 +148,7 @@
   #cut-name { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: var(--cut); transform: skewX(14deg); }
   #cut-title { font-size: 22px; font-weight: 900; font-style: italic; letter-spacing: 1px; text-transform: uppercase; transform: skewX(14deg); }
   #cut-sub { font-size: 12px; font-style: normal; color: #A3A7B7; transform: skewX(14deg); }
-  /* nitro speed lines */
+  /* speed lines: slipstream surge, the Zone, Push */
   #speedlines { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.2s;
     background: repeating-linear-gradient(100deg, transparent 0 46px, rgba(255,255,255,0.10) 46px 48px, transparent 48px 97px);
     mask-image: radial-gradient(ellipse at center, transparent 35%, #000 75%); -webkit-mask-image: radial-gradient(ellipse at center, transparent 35%, #000 75%); }
@@ -278,7 +278,7 @@
 
 <div id="controls" class="hidden">
   <button id="overtake" type="button"><i id="ot-meter"></i><span><span id="ot-lbl">Overtake</span><small id="ot-sub"></small></span><span id="ot-odds"></span></button>
-  <button id="nitro" type="button"><i id="nitro-meter"></i><span id="nitro-lbl">Nitro</span><b id="nitro-n">×2</b></button>
+  <button id="pace" type="button"><span id="pace-lbl">Pace: Steady</span><b id="pace-n"></b></button>
   <button id="risk" type="button">Risk<b id="risk-n">×1</b></button>
 </div>
 
@@ -326,7 +326,7 @@
   <details id="quick"><summary>Quick race <small class="muted">(no season)</small></summary>
   <div class="grid">
     <label>Course
-      <select id="course"><option value="mountain">Mountain pass</option><option value="lake">Lake loop</option><option value="island">Island coast</option><option value="seaside">Seaside highway</option><option value="circuit">Race circuit</option></select>
+      <select id="course"><option value="mountain">Mountain pass</option><option value="lake">Lake loop</option><option value="island">Island coast</option><option value="seaside">Seaside highway</option><option value="snow">Snow pass</option><option value="desert">Desert canyon</option><option value="city">City expressway</option><option value="circuit">Race circuit</option></select>
     </label>
     <label>Length
       <select id="size"><option value="s">Short (3 laps)</option><option value="m" selected>Medium (2 laps)</option><option value="l">Long (1 lap)</option><option value="xl">Epic (1 lap)</option></select>
@@ -499,6 +499,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-051751"></script>
+<script type="module" src="src/race.js?v=20261205-054317"></script>
 </body>
 </html>

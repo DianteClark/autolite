@@ -4,11 +4,11 @@
 //
 // Entrant stats (1–10 unless noted): driver rc (Racecraft), ctl (Control), nrv (Nerve),
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
-// aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (extra nitro charges),
+// aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-051751';
-import { CAR_W } from '../lib/models.js?v=20261205-051751';
-import { STEP } from '../lib/courses.js?v=20261205-051751';
+import { rng } from '../lib/rng.js?v=20261205-054317';
+import { CAR_W } from '../lib/models.js?v=20261205-054317';
+import { STEP } from '../lib/courses.js?v=20261205-054317';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -20,9 +20,8 @@ const SQUEEZE = CAR_W * 0.7;      // what an Inside Line driver will squeeze thr
 const FOLLOW_GAP = 4.8;           // metres, centre to centre, where a car starts backing off
 const MIN_GAP = 3.3;              // metres, centre to centre: about a car length of daylight
 const ROOM_AHEAD = 14;            // metres of road that must stay wide enough to complete a pass
-const NITRO_PASS_BONUS = 15;      // nitro from close behind turns into an overtake with this bonus
 export const RETRY_TIME = 1.2;    // seconds between one overtake attempt and the next
-const NITRO_TIME = 2.5, DEFEND_TIME = 8;
+const DEFEND_TIME = 8;
 const PASS_TIME = 6;              // seconds a won overtake has to complete before it is forced
 const DRIFT_CURVE = 0.055;        // 1/radius above which a bend is tight enough to drift (~18 m)
 const HARD_GAP = 2.5;             // metres, centre to centre: closer than this the cars would touch
@@ -34,14 +33,13 @@ const PRESSURE_RANGE = 10;        // metres: sitting this close behind someone p
 const MISTAKE_TIME = 2.5;         // seconds a pressured driver is off line after a mistake
 export const THREAT_TIME = 1.6;   // seconds the player has to block a rival's attack
 export const PUSH_TIME = 4, PUSH_COOL = 7;
-export const CHARGE_FULL = 100;   // drifting, slipstreaming and passing fill this; full = +1 nitro
 
 // Driver skills. Each is a signature move that triggers in the race and shows a cut-in.
 export const SKILLS = {
   late_brake: { label: 'Late Braker', what: '+12% to overtakes into a bend' },
   inside_line: { label: 'Inside Line', what: 'Squeezes past on tighter roads, +5% in bends' },
   wall: { label: 'The Wall', what: 'Rivals have -12% trying to pass you' },
-  slip_master: { label: 'Slipstream Master', what: 'Stronger tow; a long draft earns a nitro' },
+  slip_master: { label: 'Slipstream Master', what: 'Stronger tow; a long draft fires a 3-second surge' },
   drift_king: { label: 'Drift King', what: 'Drifts harder and faster through hairpins' },
   zone: { label: 'In The Zone', what: 'Once per race on the last lap: every stat +2 for 6 s' },
 };
@@ -59,6 +57,11 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     dh = Math.atan2(Math.sin(dh), Math.cos(dh)); curv[i] = Math.abs(dh) / 4; turn[i] = Math.sign(dh);
   }
   const idxAt = (d) => ((Math.floor(d / STEP) % n) + n) % n;
+  // hills: grade at each sample (rise over run); climbing costs speed, more for heavy, weak cars
+  const grade = new Float32Array(n);
+  if (path.py) for (let i = 0; i < n; i++) grade[i] = (path.py[(i + 8) % n] - path.py[(i - 8 + n) % n]) / (16 * STEP);
+  // surface: ice on the snow pass (less grip, longer slides), sand in the canyon (tires wear faster)
+  const ICE = path.style === 'snow', SAND = path.style === 'desert';
   const isStraight = (d) => straightness(d) > 0.5;
   // Share of the next 30 m that is straight (0..1): changes smoothly, so the odds don't flicker.
   function straightness(d) { let s = 0; for (let k = 0; k < 30; k += 2) s += curv[idxAt(d + k)] < 0.03 ? 1 : 0; return s / 15; }
@@ -84,12 +87,12 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     racers: entrants.map((e) => ({
       rc: 5, ctl: 5, nrv: 5, dft: 4, eng: 5, grip: 5, arm: 5, weight: 1200, drive: 'rwd', aero: 0, compound: 'medium', turbo: 0, skills: [],
       ...e, d: 0, lap: -1, lane: 0, lat: 0, target: 0, v: 0, prevV: 0,
-      damage: e.damage || 0, wear: 0, drift: 0, braking: false, nitroT: 0, zoneT: 0, zoneUsed: false, towT: 0, towTime: 0, towNitro: false,
-      nitro: (e.isPlayer ? 2 : 1) + (e.turbo || 0), risk: (e.isPlayer ? 1 : 0) + (e.extraRisk || 0), riskOn: false,
+      damage: e.damage || 0, wear: 0, drift: 0, braking: false, surgeT: 0, zoneT: 0, zoneUsed: false, towT: 0, towTime: 0, towSurge: false,
+      risk: (e.isPlayer ? 1 : 0) + (e.extraRisk || 0), riskOn: false,
       otBend: e.otBend || 0, otStraight: e.otStraight || 0, wearMul: e.wearMul || 1,
       pass: null, defensive: new Map(), heldT: 0, lastTry: -10, lastSkill: -10, finished: false, dnf: false, place: 0,
-      pressure: 0, mistakeT: 0, pushT: 0, pushCool: 0, charge: 0, nitroCap: e.isPlayer ? 3 + (e.turbo || 0) : 2,
-      stats: { passes: 0, fails: 0, blocks: 0, defends: 0, drift: 0, topV: 0, bestLap: Infinity, lapStart: 0, nitros: 0, mistakes: 0 },
+      pressure: 0, mistakeT: 0, pushT: 0, pushCool: 0, air: 0, pace: 0, // pace: -1 save tires, 0 steady, 1 attack
+      stats: { passes: 0, fails: 0, blocks: 0, defends: 0, drift: 0, topV: 0, bestLap: Infinity, lapStart: 0, mistakes: 0, jumps: 0 },
     })),
   };
   function skillEvent(r, skill, other = null) {
@@ -100,13 +103,18 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
 
   // ---- speeds (m/s) from stats ----
   const weightF = (r) => 1150 / r.weight; // lighter cars accelerate and turn better
-  const tireGrip = (r) => r.grip + COMPOUND[r.compound].grip - r.wear / 100 * 3 + DRIVE_GRIP[r.drive] - (wet ? 2 : 0);
-  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15) * (r.nitroT > 0 ? 1.3 : 1) * (r.pushT > 0 ? 1.12 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
+  const tireGrip = (r) => r.grip + COMPOUND[r.compound].grip - r.wear / 100 * 3 + DRIVE_GRIP[r.drive] - (wet ? 2 : 0) - (ICE ? 1.5 : 0);
+  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15 + (r.turbo || 0) * 0.5) * (r.surgeT > 0 ? 1.08 : 1) * (1 + 0.03 * r.pace) * (r.pushT > 0 ? 1.12 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
   const cornerGrip = (r) => (8 + tireGrip(r) + stat(r, 'ctl') * 0.5) * Math.sqrt(weightF(r)) * (r.aero ? 1.05 : 1) * (r.pushT > 0 ? 1.07 : 1) * (r.mistakeT > 0 ? 0.8 : 1);
   // How well this driver and car drift (about 0–12): skill, layout, and light cars slide more.
-  const driftAbility = (r) => stat(r, 'dft') + DRIVE_DRIFT[r.drive] + (has(r, 'drift_king') ? 2 : 0) + (weightF(r) - 1) * 4 - (wet ? 1 : 0);
+  const driftAbility = (r) => stat(r, 'dft') + DRIVE_DRIFT[r.drive] + (has(r, 'drift_king') ? 2 : 0) + (weightF(r) - 1) * 4 - (wet ? 1 : 0) + (ICE ? 2 : 0);
+  // Power-to-weight decides how much a climb slows you; descents give a little back.
+  const slopeF = (r, d) => {
+    const g = grade[idxAt(d + 3)];
+    return g > 0 ? 1 - g * (2.4 - stat(r, 'eng') * 0.13 - (r.turbo || 0) * 0.1) * (r.weight / 1150) : 1 - g * 0.9;
+  };
   function targetSpeed(r) {
-    let v = topSpeed(r);
+    let v = topSpeed(r) * slopeF(r, r.d);
     const driftGain = 1 + Math.max(0, driftAbility(r) - 3) * 0.025; // good drifters carry speed through hairpins
     for (let k = 0; k <= 20; k++) { // look 20 m ahead for bends
       const c = curv[idxAt(r.d + k)];
@@ -144,7 +152,6 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     if (b.damage >= 30) p += 10;
     if ((a.defensive.get(b) || 0) > race.clock) p -= 10;
     if (a.riskOn) p += 20 + stat(a, 'nrv');
-    if (a.nitroPass) p += NITRO_PASS_BONUS;
     if (wet) p -= 5;
     p += f * a.otStraight + (1 - f) * a.otBend; // season boons
     if (has(a, 'late_brake') && f < 0.5) { p += 12; if (trigger) skillEvent(a, 'late_brake', b); }
@@ -230,7 +237,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
       }
       a.defensive.set(b, race.clock + DEFEND_TIME);
     }
-    if (ok) { a.stats.passes++; a.charge += 25; } else a.stats.fails++;
+    if (ok) a.stats.passes++; else a.stats.fails++;
     if (!ok && b.defendOn) b.stats.defends++;
     if (contact) { a.stats.contacts = (a.stats.contacts || 0) + 1; b.stats.contacts = (b.stats.contacts || 0) + 1; }
     race.events.push({ type: 'overtake', a, b, ok, chance, contact, blocked: !!b.defendOn });
@@ -245,22 +252,6 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   function usePush(r) {
     if (!race.green || r.pushCool > 0 || !onTrack(r)) return false;
     r.pushT = PUSH_TIME; r.pushCool = PUSH_COOL; return true;
-  }
-  // Nitro: a speed boost. From close behind someone it becomes an overtake attempt with a bonus;
-  // if there is no room to pass it is kept for later ('boxed').
-  function useNitro(r) {
-    if (r.nitro <= 0 || !onTrack(r)) return 'none';
-    if (!race.green) return 'blocked';
-    const ahead = carAhead(r, 9);
-    if (ahead && race.clock - r.lastTry >= RETRY_TIME) {
-      if (freeLane(r, ahead) === null) return 'boxed';
-      r.nitro--; r.nitroT = NITRO_TIME; r.nitroPass = true; r.stats.nitros++;
-      const res = attemptOvertake(r, ahead); r.nitroPass = false;
-      race.events.push({ type: 'nitro', a: r });
-      return res;
-    }
-    r.nitro--; r.nitroT = NITRO_TIME; r.stats.nitros++; race.events.push({ type: 'nitro', a: r });
-    return 'boost';
   }
   function useRisk(r) { if (!race.green || r.risk <= 0 || r.riskOn || !onTrack(r)) return false; r.risk--; r.riskOn = true; return true; }
 
@@ -297,8 +288,8 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         // slipstream: tucked in behind someone on a straight, you're a little faster
         const tow = carAhead(r, 9);
         if (tow && straightness(r.d) > 0.6) {
-          vt *= has(r, 'slip_master') ? 1.1 : 1.06; r.towT = 0.3; r.towTime += dt; r.charge += dt * 12;
-          if (has(r, 'slip_master') && !r.towNitro && r.towTime > 3) { r.towNitro = true; r.nitro++; skillEvent(r, 'slip_master', tow); }
+          vt *= has(r, 'slip_master') ? 1.1 : 1.06; r.towT = 0.3; r.towTime += dt;
+          if (has(r, 'slip_master') && !r.towSurge && r.towTime > 3) { r.towSurge = true; r.surgeT = 3; skillEvent(r, 'slip_master', tow); }
         } else {
           r.towT = Math.max(0, r.towT - dt);
           if (race.green && straightness(r.d) > 0.6 && carAhead(r, 30)) vt *= 1.03; // a distant draft: chasers slowly reel cars in
@@ -323,8 +314,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
           if (!r.isPlayer && race.green && !r.pass && r.heldT > 1.5 + (10 - r.nrv) * 0.2 && race.clock - r.lastTry > 3 + (10 - r.nrv) * 0.25
             && g < FOLLOW_GAP + 1 && overtakeChance(r, ahead) >= 56 - r.nrv * 3 && freeLane(r) !== null) attemptOvertake(r, ahead);
         } else r.heldT = 0;
-        if (!r.isPlayer && race.green && r.nitro > 0 && isStraight(r.d) && r.place > 3 && rng() < dt * 0.05) useNitro(r);
-        const acc = vt > r.v ? (4 + stat(r, 'eng') * 0.35) * weightF(r) : -14;
+        const acc = vt > r.v ? (4 + stat(r, 'eng') * 0.35) * weightF(r) * (1 + 0.12 * (r.turbo || 0)) : -14;
         r.v = Math.max(0, r.v + Math.sign(vt - r.v) * Math.min(Math.abs(vt - r.v), acc > 0 ? acc * dt : -acc * dt));
         // drifting: in tight bends, sideways in proportion to ability (shown on screen; wears tires)
         const i = idxAt(r.d + 2), c = curv[i], ability = driftAbility(r);
@@ -333,17 +323,17 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         r.drift += (want - r.drift) * Math.min(1, dt * 5);
         if (Math.abs(r.drift) < 0.01) r.drift = 0;
         // tires wear with distance, faster when sliding
-        if (race.green) r.wear = Math.min(100, r.wear + r.v * dt / (laps * L) * COMPOUND[r.compound].wear * r.wearMul * (r.pushT > 0 ? 3 : 1) * (1 + Math.abs(r.drift) * 1.5));
-        if (race.green && r.drift) { r.charge += Math.abs(r.drift) * dt * 70; r.stats.drift += r.v * dt * Math.min(1, Math.abs(r.drift) * 3); }
+        if (race.green) r.wear = Math.min(100, r.wear + r.v * dt / (laps * L) * COMPOUND[r.compound].wear * r.wearMul * (r.pushT > 0 ? 3 : 1) * [0.5, 1, 1.7][r.pace + 1] * (SAND ? 1.3 : 1) * (1 + Math.abs(r.drift) * 1.5));
+        if (race.green && r.drift) { r.stats.drift += r.v * dt * Math.min(1, Math.abs(r.drift) * 3); }
         if (r.mistakeT > 0) vt = Math.min(vt, r.v); // off line: no gaining speed
         if (!(r.pressedT > 0)) r.pressure = Math.max(0, r.pressure - dt * 6);
         r.pressedT = (r.pressedT || 0) - dt;
-        // nitro refills: drifting, slipstreaming and passing fill the charge meter
-        if (r.charge >= CHARGE_FULL) { r.charge = r.nitro < r.nitroCap ? 0 : CHARGE_FULL; if (r.nitro < r.nitroCap) { r.nitro++; race.events.push({ type: 'charge', a: r }); } }
         r.stats.topV = Math.max(r.stats.topV, r.v);
+        // rivals manage their tires too: attack when fresh near the end, save when worn
+        if (!r.isPlayer && race.green) r.pace = r.wear > 65 && r.lap < laps - 1 ? -1 : r.lap === laps - 1 && r.wear < 50 ? 1 : 0;
       }
       r.braking = r.v < r.prevV - 2 * dt;
-      r.nitroT -= dt; r.zoneT = Math.max(0, r.zoneT - dt); r.mistakeT = Math.max(0, r.mistakeT - dt);
+      r.surgeT = Math.max(0, r.surgeT - dt); r.zoneT = Math.max(0, r.zoneT - dt); r.mistakeT = Math.max(0, r.mistakeT - dt);
       r.pushT = Math.max(0, r.pushT - dt); r.pushCool = Math.max(0, r.pushCool - dt);
       r.d += r.v * dt;
       if (r.d >= L) {
@@ -441,6 +431,6 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   });
   updatePlaces();
   const setWeather = (w) => { race.weather = w; wet = w === 'rain'; };
-  Object.assign(race, { setWeather, nextPassingPlace, straightness, step, standings, overtakeChance, carAhead, attackTarget, freeLane, attemptOvertake, useNitro, useRisk, defend, usePush, idxAt, isStraight, laneLat, gap, prog });
+  Object.assign(race, { setWeather, nextPassingPlace, straightness, step, standings, overtakeChance, carAhead, attackTarget, freeLane, attemptOvertake, useRisk, defend, usePush, idxAt, isStraight, laneLat, gap, prog });
   return race;
 }

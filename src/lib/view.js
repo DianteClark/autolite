@@ -42,11 +42,12 @@ export class IsoView {
     this.bounds = { cx: sx / pts.length, cz: sz / pts.length, w: u1 - u0 + 6, h: v1 - v0 + 6 };
   }
   // Snap straight to the current target.
-  jump() { this.fx = this.tx; this.fz = this.tz; this.zoom = this.tzoom; }
+  jump() { this.fx = this.tx; this.fz = this.tz; this.zoom = this.tzoom; if (this.ty !== undefined) this.y = this.ty; }
   // Ease toward the target and update the camera. zoom is relative to the whole-course view.
   update(dt) {
     const k = 1 - Math.exp(-dt * 3.5);
     this.fx += (this.tx - this.fx) * k; this.fz += (this.tz - this.fz) * k;
+    if (this.ty !== undefined) this.y += (this.ty - this.y) * k;
     this.zoom *= Math.pow(this.tzoom / this.zoom, k);
     const W = this.width || innerWidth, H = this.height || innerHeight, visH = Math.max(120, H - this.top - this.bottom);
     const wpp = Math.max(this.bounds.w / W, this.bounds.h / visH) / this.zoom; // world units per pixel

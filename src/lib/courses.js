@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-051751';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-051751';
+import { rng } from './rng.js?v=20261205-054317';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-054317';
 
 export const STEP = 0.25; // metres between centreline samples
 
@@ -135,6 +135,22 @@ function stadium(Lx, D, outAmp, backAmp, outPins, backPins) {
 }
 
 const COURSES = {
+  // Snowy mountain pass: same bones as the mountain, steeper, ice in the shade.
+  snow(sc) { const p = COURSES.mountain(sc); p.style = 'snow'; return p; },
+  // Desert canyon: a long wide run between rock walls, a twisty climb back, a broken bridge to jump.
+  desert(sc) {
+    const p = samplesFromControl(stadium(150 * sc, 40 * sc, 4, 8, 0, 2));
+    setWidths(p, 1.4, 3.2);
+    p.style = 'desert';
+    return p;
+  },
+  // City expressway at night: wide, fast, elevated sections and a tunnel under the docks.
+  city(sc) {
+    const p = samplesFromControl(stadium(160 * sc, 34 * sc, 2, 3, 0, 0));
+    setWidths(p, 2.2, MAX_CARS_WIDE);
+    p.style = 'city';
+    return p;
+  },
   // Coast road all the way round an island.
   island(sc) {
     const roadR = polarWobble(36 * sc, 0.4);
@@ -182,8 +198,57 @@ export function buildCourse(style, sizeKey) {
   }
   if (!p) { p = COURSES.island(SCALE[sizeKey]); addPassingPlaces(p); } // the polar island never crosses itself
   startOnWideStraight(p);
+  addElevation(p);
   return p;
 }
+
+// ---------- hills, jumps and tunnels ----------
+// Road height along the loop: a few smooth waves whose steepest grade stays drivable, set per
+// style. path.py[i] is metres above the base level (always above the water).
+const HILLS = { mountain: 9, snow: 11, desert: 5, seaside: 3, island: 2.5, lake: 1.5, city: 4 };
+const MAX_GRADE = 0.1;
+function addElevation(p) {
+  const n = p.n, L = p.length, amp = HILLS[p.style] || 0, py = new Float32Array(n);
+  const waves = [1, 2, 3, 5].map((k, j) => ({ k, a: Math.min(amp * [0.55, 0.3, 0.2, 0.1][j], MAX_GRADE * L / (2 * Math.PI * k) * 0.6), ph: rng() * 6.28 }));
+  for (let i = 0; i < n; i++) { const t = i / n * 2 * Math.PI; let y = 0; for (const w of waves) y += w.a * Math.sin(w.k * t + w.ph); py[i] = y; }
+  // the start straight is level, blending in over 30 m either side
+  const flat = 30 / STEP, y0 = py[0];
+  for (let i = -flat; i <= flat; i++) { const j = (i + n) % n, f = Math.min(1, Math.abs(i) / flat); py[j] = y0 + (py[j] - y0) * f * f; }
+  p.jumps = []; p.tunnels = [];
+  // the city expressway lifts onto a viaduct along one leg
+  if (p.style === 'city') { const a = Math.floor(n * 0.2), len = Math.floor(n * 0.25); for (let i = 0; i < len; i++) py[(a + i) % n] += 4 * Math.sin(Math.PI * i / len) ** 0.6; }
+  // a broken-bridge jump on the longest straight away from the start (desert and seaside)
+  if (p.style === 'desert' || p.style === 'seaside') {
+    // the straightest 40 m away from the start
+    const run = 40 / STEP; let best = -1, bestS = Infinity;
+    for (let i = Math.floor(n * 0.25); i < n * 0.8; i += 8) {
+      let m = 0; for (let k = 0; k < run; k += 8) { let dh = p.ph[(i + k + 8) % n] - p.ph[(i + k) % n]; m = Math.max(m, Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh)))); }
+      if (m < bestS) { bestS = m; best = i; }
+    }
+    if (best >= 0) {
+      const up = 16 / STEP, gap = 7 / STEP, crest = best + up, rise = 2.4;
+      for (let k = 0; k <= up; k++) py[(best + k) % n] += rise * (k / up);           // ramp up
+      for (let k = 1; k <= gap + 12; k++) py[(crest + k) % n] += rise * Math.max(0, 1 - k / 6); // drop away fast
+      p.jumps.push({ crest: crest % n, end: (crest + gap) % n });
+    }
+  }
+  // tunnels (rock galleries in the mountains, an underpass in the city)
+  if (p.style === 'mountain' || p.style === 'snow' || p.style === 'city') {
+    const len = (p.style === 'city' ? 45 : 35) / STEP;
+    let best = -1, bestB = Infinity; // the least bendy stretch in the middle of the lap, away from any jump
+    for (let a = Math.floor(n * 0.3); a < n * 0.7; a += 16) {
+      let bendy = 0; for (let k = 0; k < len; k += 8) { let dh = p.ph[(a + k + 8) % n] - p.ph[(a + k) % n]; bendy = Math.max(bendy, Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh)))); }
+      if (bendy < bestB && !p.jumps.some((j) => Math.abs(j.crest - a) < len * 2)) { bestB = bendy; best = a; }
+    }
+    if (best >= 0) p.tunnels.push({ a: best, b: (best + len) % n });
+  }
+  let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, py[i]);
+  for (let i = 0; i < n; i++) py[i] += 0.35 - lo; // the lowest point sits just above the water
+  p.py = py;
+}
+// Is sample i inside a tunnel / a jump gap?
+export const inTunnel = (p, i) => (p.tunnels || []).some((t) => (t.a <= t.b ? i >= t.a && i <= t.b : i >= t.a || i <= t.b));
+export const inGap = (p, i) => (p.jumps || []).some((j) => (j.crest <= j.end ? i > j.crest && i < j.end : i > j.crest || i < j.end));
 
 // Public roads still need somewhere to pass: every straight-ish stretch of 25 m or more is
 // widened to at least PASS_CARS cars, tapering in and out.
@@ -217,7 +282,7 @@ function startOnWideStraight(p) {
 
 // Road surface as one mesh: verge, edge lines, asphalt and a dashed centre line where it is wide.
 export function roadMesh(path) {
-  const C = { verge: new THREE.Color(0xd8c08a), white: new THREE.Color(0xeeeef4), asphalt: new THREE.Color(0x4a4c5a), yellow: new THREE.Color(0xf5c542) };
+  const C = { verge: new THREE.Color({ snow: 0xdfe6ee, city: 0x6a6d78, desert: 0xc89a62 }[path.style] || 0xd8c08a), white: new THREE.Color(0xeeeef4), asphalt: new THREE.Color(0x4a4c5a), yellow: new THREE.Color(0xf5c542) };
   const pos = [], col = [];
   const every = 4; // one cross-section per metre
   const cross = (i) => {
@@ -225,10 +290,14 @@ export function roadMesh(path) {
     return [[-hw - 0.5, -hw, C.verge], [-hw, -hw + 0.12, C.white], [-hw + 0.12, -0.07, C.asphalt], [-0.07, 0.07, wide && dash ? C.yellow : C.asphalt],
       [0.07, hw - 0.12, C.asphalt], [hw - 0.12, hw, C.white], [hw, hw + 0.5, C.verge]];
   };
-  const pt = (i, o) => [path.px[i] + o * Math.cos(path.ph[i]), 0, path.pz[i] - o * Math.sin(path.ph[i])];
+  const py = path.py || new Float32Array(path.n);
+  const pt = (i, o) => [path.px[i] + o * Math.cos(path.ph[i]), py[i], path.pz[i] - o * Math.sin(path.ph[i])];
+  const dark = new THREE.Color(0x2e3038);
   for (let i = 0; i < path.n; i += every) {
     const j = (i + every) % path.n;
+    if (inGap(path, i) || inGap(path, j)) continue; // the broken bridge: nothing to drive on
     const a = cross(i), b = cross(j);
+    if (inTunnel(path, i)) for (const c of a) if (c[2] === C.asphalt) c[2] = dark;
     for (let s = 0; s < a.length; s++) {
       const p0 = pt(i, a[s][0]), p1 = pt(i, a[s][1]), q0 = pt(j, b[s][0]), q1 = pt(j, b[s][1]);
       pos.push(...p0, ...q0, ...p1, ...p1, ...q0, ...q1);

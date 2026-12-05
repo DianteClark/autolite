@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-051751';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-051751';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath } from './courses.js?v=20261205-051751';
+import { rng } from './rng.js?v=20261205-054317';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-054317';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-054317';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -22,7 +22,7 @@ async function addProps(props) {
   for (const p of props) { const k = p[0] + '/' + p[1]; if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(p); }
   for (const list of byKey.values()) {
     const m = instanced(await loadModel(list[0][0], list[0][1]), list.length);
-    list.forEach(([, , x, z, r, s], i) => { dummy.position.set(x, path.y, z); dummy.rotation.set(0, r, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
+    list.forEach(([, , x, z, r, s, y], i) => { dummy.position.set(x, y ?? (path.y + heightAt(x, z)), z); dummy.rotation.set(0, r, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
     trackGroup.add(m);
   }
 }
@@ -62,20 +62,29 @@ async function buildCircuit(opts) {
   return pts;
 }
 
+// Look of each road style: ground colour, how the land rises away from the road, verge colour.
+const LOOK = {
+  mountain: { ground: 0x4f9a4c, alt: 0x3f8a42, rise: (d) => Math.min(Math.max(0, d - 5) * 0.2, 4.5) },
+  snow: { ground: 0xe4ebf2, alt: 0xcfd9e4, rise: (d) => Math.min(Math.max(0, d - 5) * 0.2, 4.5) },
+  desert: { ground: 0xd8ad72, alt: 0xc4925a, rise: (d) => Math.min(Math.max(0, d - 6) * 0.55, 5.5) }, // canyon walls
+  seaside: { ground: 0x5fae56, alt: 0x529e4a, rise: (d) => Math.min(Math.max(0, d - 5) * 0.06, 1.5) },
+  island: { ground: 0x63b05a, alt: 0x569f4e, rise: (d) => Math.min(Math.max(0, d - 5) * 0.05, 1.2) },
+  lake: { ground: 0x5fae56, alt: 0x529e4a, rise: (d) => Math.min(Math.max(0, d - 6) * 0.08, 2) },
+  city: { ground: 0x3c3f4a, alt: 0x464a56, rise: () => 0 },
+};
+let heightAt = () => 0; // ground height at (x, z), set per course
 async function buildRoadTrack(style, opts) {
   path = buildCourse(style, opts.size);
   path.y = 0;
-  const S = path.style;
-  groundInfo = { color: S === 'island' ? 0x3a9fd0 : S === 'mountain' ? 0x4f9a4c : 0x5fae56, y: -0.4 };
+  const S = path.style, look = LOOK[S], n = path.n, py = path.py;
+  groundInfo = { color: S === 'island' || S === 'seaside' || S === 'lake' ? 0x3a9fd0 : look.ground, y: -1.6 };
   const sea = (x, z) => S === 'island' ? Math.hypot(x, z) > path.coastR(Math.atan2(z, x)) - 1
     : S === 'lake' ? Math.hypot(x, z) < path.lakeR(Math.atan2(z, x)) + 1.5
     : S === 'seaside' ? z < path.seaZ + 3 : false;
   if (S === 'island') {
     trackGroup.add(islandShape(path.coastR, 6, -0.3, 0x67c3e0)); // shallows
     trackGroup.add(islandShape(path.coastR, 2.5, -0.08, 0xe6d29a)); // beach
-    trackGroup.add(islandShape(path.coastR, 0, -0.04, 0x63b05a)); // grass
   } else if (S === 'lake') {
-    trackGroup.add(islandShape(path.lakeR, 1.5, -0.035, 0xe6d29a));
     trackGroup.add(islandShape(path.lakeR, 0, -0.03, 0x67c3e0));
     trackGroup.add(islandShape(path.lakeR, -4, -0.025, 0x3a9fd0));
   } else if (S === 'seaside') {
@@ -83,89 +92,209 @@ async function buildRoadTrack(style, opts) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(4000, z1 - z0), new THREE.MeshLambertMaterial({ color }));
       m.rotation.x = -Math.PI / 2; m.position.set(0, y, (z0 + z1) / 2); m.receiveShadow = true; return m;
     };
-    trackGroup.add(band(path.seaZ - 2000, path.seaZ - 3, -0.03, 0x3a9fd0), band(path.seaZ - 3, path.seaZ, -0.03, 0x67c3e0), band(path.seaZ, path.seaZ + 3, -0.03, 0xe6d29a));
+    trackGroup.add(band(path.seaZ - 2000, path.seaZ - 3, -0.03, 0x3a9fd0), band(path.seaZ - 3, path.seaZ + 1, -0.03, 0x67c3e0));
   }
   trackGroup.add(roadMesh(path));
 
-  // scenery area: around the road (or the whole island)
+  // ---- terrain: a height grid that meets the road and rises (or falls to the water) away from it ----
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (let i = 0; i < path.n; i += 8) { x0 = Math.min(x0, path.px[i]); x1 = Math.max(x1, path.px[i]); z0 = Math.min(z0, path.pz[i]); z1 = Math.max(z1, path.pz[i]); }
-  const pad = S === 'island' ? 28 : 18; x0 -= pad; x1 += pad; z0 -= pad; z1 += pad;
-  const props = [];
-  const density = Number(opts.scenery) * Math.max(1, path.length / 450); // longer courses get more
-  // a spot beside the road, `lo`–`hi` metres off its edge, or null if it's water or too close
-  const beside = (lo, hi) => {
-    const i = Math.floor(rng() * path.n), sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + lo + rng() * (hi - lo);
-    const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
-    return nearRoad(x, z, lo * 0.8) || sea(x, z) ? null : { x, z, i, sg, h };
+  for (let i = 0; i < n; i += 8) { x0 = Math.min(x0, path.px[i]); x1 = Math.max(x1, path.px[i]); z0 = Math.min(z0, path.pz[i]); z1 = Math.max(z1, path.pz[i]); }
+  const pad = S === 'island' ? 28 : 22; x0 -= pad; x1 += pad; z0 -= pad; z1 += pad;
+  // the road's "natural" height: jumps and viaducts don't drag the land up with them
+  const base = py.slice();
+  const lifted = (i) => (path.jumps || []).some((j) => { const d = (i - j.crest + n) % n; return d < 30 / STEP || (n - d) < 18 / STEP; });
+  for (let i = 0; i < n; i++) if (lifted(i)) base[i] = Math.min(base[i], base[(i - Math.round(18 / STEP) + n) % n]);
+  if (S === 'city') { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, py[i]); base.fill(lo); }
+  const samp = []; for (let i = 0; i < n; i += 8) samp.push([path.px[i], path.pz[i], base[i], path.pw[i] / 2, i]);
+  const gapAt = (path.jumps || []).map((j) => { const m = (j.crest + Math.round((j.end - j.crest + n) % n / 2)) % n; return [path.px[m], path.pz[m]]; });
+  const G = 2.5, nx = Math.ceil((x1 - x0) / G) + 1, nz = Math.ceil((z1 - z0) / G) + 1;
+  const H = new Float32Array(nx * nz);
+  const groundH = (x, z) => {
+    if (sea(x, z)) return -1.2;
+    let wsum = 0, hsum = 0, dmin = Infinity;
+    for (const [sx, sz, sh, hw] of samp) {
+      const d = Math.hypot(sx - x, sz - z), e = Math.max(0, d - hw);
+      if (e < dmin) dmin = e;
+      if (e < 40) { const w = 1 / (e * e * e * e + 0.5); wsum += w; hsum += w * sh; }
+    }
+    let h = (wsum ? hsum / wsum : 0) - 0.07 + look.rise(dmin);
+    for (const [gx, gz] of gapAt) { const d = Math.hypot(gx - x, gz - z); if (d < 9) h = Math.min(h, -1.4 + d * 0.12); } // the ravine
+    return h;
   };
-  // houses beside the road, facing it; a cluster of them forms a small town on one stretch
-  const town = Math.floor(rng() * path.n), townLen = 200;
-  for (let k = 0, tries = 0; k < density / (S === 'mountain' ? 20 : 10) && tries < 600; tries++) {
-    const i = rng() < 0.6 ? (town + Math.floor(rng() * townLen)) % path.n : Math.floor(rng() * path.n);
-    const sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + 4.2;
-    const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
-    if (nearRoad(x, z, 3.2) || sea(x, z) || sea(x + 3, z) || sea(x - 3, z) || sea(x, z + 3) || sea(x, z - 3)) continue;
-    if (props.some((p) => p[0] === 'suburban' && Math.hypot(p[2] - x, p[3] - z) < 6.5)) continue;
-    props.push(['suburban', 'building-type-' + 'abcdefkl'[Math.floor(rng() * 8)], x, z, h + (sg > 0 ? -Math.PI / 2 : Math.PI / 2), 5]); k++;
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) H[iz * nx + ix] = groundH(x0 + ix * G, z0 + iz * G);
+  heightAt = (x, z) => {
+    const fx = Math.max(0, Math.min(nx - 1.001, (x - x0) / G)), fz = Math.max(0, Math.min(nz - 1.001, (z - z0) / G));
+    const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, h = (a, b) => H[b * nx + a];
+    return (h(ix, iz) * (1 - tx) + h(ix + 1, iz) * tx) * (1 - tz) + (h(ix, iz + 1) * (1 - tx) + h(ix + 1, iz + 1) * tx) * tz;
+  };
+  {
+    const geo = new THREE.PlaneGeometry((nx - 1) * G, (nz - 1) * G, nx - 1, nz - 1).rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c0 = new THREE.Color(look.ground), c1 = new THREE.Color(look.alt), sand = new THREE.Color(0xe6d29a), c = new THREE.Color();
+    for (let k = 0; k < pos.count; k++) {
+      const ix = k % nx, iz = Math.floor(k / nx), x = x0 + ix * G, z = z0 + iz * G, h = H[iz * nx + ix];
+      pos.setXYZ(k, x, h, z);
+      c.copy(c0).lerp(c1, 0.5 + 0.5 * Math.sin(x * 0.13 + z * 0.07) * Math.cos(z * 0.11 - x * 0.05));
+      if (h < 0.15 && S !== 'city' && S !== 'desert' && S !== 'snow') c.lerp(sand, Math.min(1, (0.15 - h) * 2));
+      col.set([c.r, c.g, c.b], k * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    m.receiveShadow = true; trackGroup.add(m);
   }
-  // vegetation and rocks: palms by the water, pines in the mountains, mixed elsewhere
+  // river through the ravine under the broken bridge
+  for (const [gx, gz] of gapAt) {
+    const w = new THREE.Mesh(new THREE.CircleGeometry(8, 24).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: S === 'desert' ? 0x4fa8c8 : 0x3a9fd0 }));
+    w.position.set(gx, -0.9, gz); trackGroup.add(w);
+  }
+  // ---- structures: bridge pillars and skirts where the road is in the air, tunnel galleries ----
+  const concrete = new THREE.MeshLambertMaterial({ color: S === 'desert' ? 0xb89068 : 0x8a8d98 });
+  const boxes = []; // [x, y, z, sx, sy, sz, yaw]
+  for (let i = 0; i < n; i += 20) {
+    if (inGap(path, i)) continue;
+    const x = path.px[i], z = path.pz[i], h = py[i] - heightAt(x, z);
+    if (h > 1.0) for (const sg of [-1, 1]) {
+      const o = path.pw[i] / 2 - 0.2, bx = x + sg * o * Math.cos(path.ph[i]), bz = z - sg * o * Math.sin(path.ph[i]), gy = heightAt(bx, bz);
+      if (i % 40 === 0) boxes.push([bx, (gy + py[i]) / 2 - 0.1, bz, 0.35, py[i] - gy, 0.35, path.ph[i]]); // pillar
+      boxes.push([bx, py[i] - 0.3, bz, 0.25, 0.5, 5.2, path.ph[i]]); // girder under the edge
+    }
+  }
+  for (const j of path.jumps || []) for (const [k, dir] of [[j.crest, 1], [j.end, -1]]) { // the broken ends
+    const x = path.px[k], z = path.pz[k];
+    boxes.push([x, py[k] - 0.8, z, path.pw[k] + 1, 1.4, 0.6, path.ph[k]]);
+  }
+  if (boxes.length) {
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), concrete, boxes.length);
+    boxes.forEach(([x, y, z, sx, sy, sz, yaw], k) => { dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix); });
+    m.castShadow = true; m.receiveShadow = true; trackGroup.add(m);
+  }
+  path.lamps = [];
+  for (const t of path.tunnels || []) {
+    const wallM = new THREE.MeshLambertMaterial({ color: S === 'city' ? 0x5a5e6a : 0x7a6e62 });
+    const roofM = new THREE.MeshLambertMaterial({ color: 0x2a2c34, transparent: true, opacity: 0.3, depthWrite: false });
+    const len = (t.b - t.a + n) % n, segs = [];
+    for (let k = 0; k <= len; k += 8) segs.push((t.a + k) % n);
+    const strip = (offset, y0, y1, mat, roof = false) => {
+      const pos = [];
+      for (let k = 0; k + 1 < segs.length; k++) {
+        const a = segs[k], b = segs[k + 1];
+        const P = (i, o, y) => [path.px[i] + o * Math.cos(path.ph[i]), py[i] + y, path.pz[i] - o * Math.sin(path.ph[i])];
+        const oa = roof ? -(path.pw[a] / 2 + 0.5) : offset(a), ob = roof ? -(path.pw[b] / 2 + 0.5) : offset(b);
+        const qa = roof ? path.pw[a] / 2 + 0.5 : oa, qb = roof ? path.pw[b] / 2 + 0.5 : ob;
+        const A = P(a, oa, roof ? y0 : y0), B = P(b, ob, roof ? y0 : y0), C = P(a, qa, y1), D = P(b, qb, y1);
+        pos.push(...A, ...B, ...C, ...C, ...B, ...D);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat); m.material.side = THREE.DoubleSide; m.castShadow = !roof; m.receiveShadow = true; trackGroup.add(m);
+    };
+    // an open gallery: low walls, posts and roof beams you can see the cars through
+    strip((i) => path.pw[i] / 2 + 0.4, 0, 0.6, wallM);
+    strip((i) => -(path.pw[i] / 2 + 0.4), 0, 0.6, wallM);
+    const parts = [];
+    for (let k = 0; k <= len; k += 10) {
+      const i = (t.a + k) % n, w = path.pw[i] / 2 + 0.4, h = path.ph[i];
+      for (const sg of [-1, 1]) parts.push([path.px[i] + sg * w * Math.cos(h), py[i] + 1.25, path.pz[i] - sg * w * Math.sin(h), 0.28, 2.5, 0.28, h]);
+      parts.push([path.px[i], py[i] + 2.55, path.pz[i], path.pw[i] + 1.1, 0.22, 0.5, h]);
+    }
+    const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallM, parts.length);
+    parts.forEach(([x, y, z, sx, sy, sz, yaw], k) => { dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); pm.setMatrixAt(k, dummy.matrix); });
+    pm.castShadow = true; trackGroup.add(pm);
+    strip(null, 2.67, 2.67, roofM, true);
+    for (const k of [t.a, t.b]) trackGroup.add((() => { // portals
+      const g = new THREE.Mesh(new THREE.BoxGeometry(path.pw[k] + 2.2, 0.9, 0.9), wallM);
+      g.position.set(path.px[k], py[k] + 2.75, path.pz[k]); g.rotation.y = path.ph[k]; g.castShadow = true; return g;
+    })());
+    for (let k = 0; k < len; k += 40) { const i = (t.a + k) % n; path.lamps.push({ x: path.px[i], z: path.pz[i], y: py[i] + 2.3, tunnel: true }); }
+  }
+
+  // ---- scenery ----
+  const props = [];
+  const density = Number(opts.scenery) * Math.max(1, path.length / 450) * (S === 'city' ? 0.4 : S === 'desert' ? 0.6 : 1);
+  const beside = (lo, hi) => {
+    const i = Math.floor(rng() * n), sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + lo + rng() * (hi - lo);
+    const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
+    return nearRoad(x, z, lo * 0.8) || sea(x, z) || inTunnel(path, i) ? null : { x, z, i, sg, h };
+  };
+  // buildings beside the road: a small town of houses, or city blocks and towers
+  const town = Math.floor(rng() * n), townLen = 200;
+  const nBuild = S === 'city' ? path.length / 7 : S === 'desert' ? 0 : density / (S === 'mountain' || S === 'snow' ? 20 : 10);
+  for (let k = 0, tries = 0; k < nBuild && tries < 1500; tries++) {
+    const i = S === 'city' ? Math.floor(rng() * n) : rng() < 0.6 ? (town + Math.floor(rng() * townLen)) % n : Math.floor(rng() * n);
+    const sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + (S === 'city' ? 5 + rng() * 8 : 4.2);
+    const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
+    if (nearRoad(x, z, S === 'city' ? 4 : 3.2) || sea(x, z) || sea(x + 3, z) || sea(x - 3, z) || sea(x, z + 3) || sea(x, z - 3)) continue;
+    if (props.some((p) => (p[0] === 'suburban' || p[0] === 'city') && Math.hypot(p[2] - x, p[3] - z) < (S === 'city' ? 7.5 : 6.5))) continue;
+    if (S === 'city') { const tall = rng() < 0.35; props.push(['city', tall ? 'building-skyscraper-' + 'abc'[Math.floor(rng() * 3)] : 'building-' + 'acegj'[Math.floor(rng() * 5)], x, z, h + (sg > 0 ? -Math.PI / 2 : Math.PI / 2), tall ? 5.5 : 5.5]); }
+    else props.push(['suburban', 'building-type-' + 'abcdefkl'[Math.floor(rng() * 8)], x, z, h + (sg > 0 ? -Math.PI / 2 : Math.PI / 2), 5]);
+    k++;
+  }
   const pick = (x, z) => {
     const coastal = (S === 'island' && Math.hypot(x, z) > path.coastR(Math.atan2(z, x)) - 7) || (S === 'seaside' && z < path.seaZ + 12);
     if (coastal) return ['tree_palm', 'tree_palmTall', 'tree_palmBend', 'rock_largeA'][Math.floor(rng() * 4)];
-    if (S === 'mountain') return ['tree_pineDefaultA', 'tree_pineDefaultA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 5)];
+    if (S === 'mountain' || S === 'snow') return ['tree_pineDefaultA', 'tree_pineDefaultA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 5)];
+    if (S === 'desert') return ['cactus_tall', 'cactus_short', 'rock_tallA', 'rock_tallB', 'rock_largeC', 'rock_largeA'][Math.floor(rng() * 6)];
+    if (S === 'city') return ['tree_default', 'plant_bushLarge'][Math.floor(rng() * 2)];
     return ['tree_default', 'tree_oak', 'tree_pineDefaultA', 'plant_bushLarge', 'rock_largeB'][Math.floor(rng() * 5)];
   };
-  // most of it close to the road, where the camera looks; the rest fills the land around
   for (let k = 0, tries = 0; k < density && tries < density * 8; tries++) {
     let x, z;
     if (k % 5 < 3) { const b = beside(2, 16); if (!b) continue; ({ x, z } = b); }
     else { x = x0 + rng() * (x1 - x0); z = z0 + rng() * (z1 - z0); if (sea(x, z) || nearRoad(x, z, 1.5)) continue; }
-    const m = pick(x, z), s = m.startsWith('plant') ? 4 : m.startsWith('rock') ? 2.6 : 3.2;
+    const m = pick(x, z), s = m.startsWith('plant') ? 4 : m.startsWith('rock') ? 2.6 : m.startsWith('cactus') ? 3.4 : 3.2;
     props.push(['nature', m, x, z, rng() * 6, s * (0.8 + rng() * 0.5)]); k++;
   }
-  // ground cover along the verges: flowers, grass, small bushes and rocks, logs and mushrooms
   const cover = S === 'mountain' ? ['grass_large', 'grass_large', 'rock_smallA', 'log', 'mushroom_redGroup', 'plant_bush', 'flower_purpleA']
+    : S === 'snow' ? ['rock_smallA', 'rock_smallA', 'log', 'plant_bush'] : S === 'desert' ? ['rock_smallA', 'cactus_short', 'rock_smallA'] : S === 'city' ? ['plant_bush']
     : ['flower_redA', 'flower_yellowA', 'flower_purpleA', 'grass_large', 'grass_large', 'plant_bush', 'rock_smallA'];
-  for (let k = 0, tries = 0; k < path.length / 2.2 && tries < path.length * 2; tries++) {
+  for (let k = 0, tries = 0; k < path.length / (S === 'city' ? 12 : 2.2) && tries < path.length * 2; tries++) {
     const b = beside(0.5, 7); if (!b) continue;
     const m = cover[Math.floor(rng() * cover.length)];
     props.push(['nature', m, b.x, b.z, rng() * 6, (m === 'log' ? 2.2 : m.startsWith('rock') ? 2.4 : 3.2) * (0.8 + rng() * 0.5)]); k++;
   }
-  // guardrails on the outside of bends (mountain and coast roads), warning signs before hairpins
-  const bend = (i) => { let dh = path.ph[(i + 12) % path.n] - path.ph[(i - 12 + path.n) % path.n]; return Math.atan2(Math.sin(dh), Math.cos(dh)) / 6; };
+  // guardrails on the outside of bends, warning signs before hairpins and the jump
+  const bend = (i) => { let dh = path.ph[(i + 12) % n] - path.ph[(i - 12 + n) % n]; return Math.atan2(Math.sin(dh), Math.cos(dh)) / 6; };
   if (S !== 'lake') {
     let lastSign = -999;
-    for (let i = 0; i < path.n; i += 8) {
-      const c = bend(i); if (Math.abs(c) < (S === 'mountain' ? 0.035 : 0.05)) continue;
-      const h = path.ph[i], j = (i + 16) % path.n, ox = Math.cos(h), oz = -Math.sin(h);
-      const sg = (path.px[j] - path.px[i]) * ox + (path.pz[j] - path.pz[i]) * oz > 0 ? -1 : 1; // the outside of the bend
-      const off = path.pw[i] / 2 + 0.45, x = path.px[i] + sg * off * ox, z = path.pz[i] + sg * off * oz;
-      if (!sea(x, z)) props.push(['race', 'guardrail-single', x, z, h - Math.PI / 2, 2.1]);
-      if (Math.abs(c) > 0.075 && i - lastSign > 400) { // hairpin ahead: a sign 25 m before it
-        const k = (i - 100 + path.n) % path.n, hk = path.ph[k], o2 = path.pw[k] / 2 + 1.2;
+    for (let i = 0; i < n; i += 8) {
+      if (inTunnel(path, i) || inGap(path, i)) continue;
+      const c = bend(i), high = py[i] - heightAt(path.px[i], path.pz[i]) > 0.8;
+      if (Math.abs(c) < (S === 'mountain' || S === 'snow' ? 0.035 : 0.05) && !(high && S === 'city')) continue;
+      const h = path.ph[i], j = (i + 16) % n, ox = Math.cos(h), oz = -Math.sin(h);
+      const sides = high ? [-1, 1] : [(path.px[j] - path.px[i]) * ox + (path.pz[j] - path.pz[i]) * oz > 0 ? -1 : 1];
+      for (const sg of sides) {
+        const off = path.pw[i] / 2 + 0.45, x = path.px[i] + sg * off * ox, z = path.pz[i] + sg * off * oz;
+        if (!sea(x, z)) props.push(['race', 'guardrail-single', x, z, h - Math.PI / 2, 2.1, py[i]]);
+      }
+      if (Math.abs(c) > 0.075 && i - lastSign > 400) {
+        const sg = sides[0], k = (i - 100 + n) % n, hk = path.ph[k], o2 = path.pw[k] / 2 + 1.2;
         const sx = path.px[k] + sg * o2 * Math.cos(hk), sz = path.pz[k] - sg * o2 * Math.sin(hk);
         if (!nearRoad(sx, sz, 0.8) && !sea(sx, sz)) { props.push(['roads', 'road-sign-warning', sx, sz, hk + Math.PI, 4]); lastSign = i; }
       }
     }
   }
-  // street lamps: every ~28 m, more often through town; their heads light up at night
-  path.lamps = [];
-  for (let i = 0, side = 1; i < path.n; ) {
-    const inTown = ((i - town + path.n) % path.n) < townLen;
+  for (const j of path.jumps || []) { // flags and barriers at the ramp
+    for (const sg of [-1, 1]) {
+      const k = (j.crest - 40 + n) % n, o = path.pw[k] / 2 + 0.9, h = path.ph[k];
+      props.push(['race', 'flag-yellow-tall', path.px[k] + sg * o * Math.cos(h), path.pz[k] - sg * o * Math.sin(h), h, 1.4, py[k]]);
+      const k2 = (j.crest - 200 + n) % n, h2 = path.ph[k2], o3 = path.pw[k2] / 2 + 1.2;
+      props.push(['roads', 'road-sign-warning', path.px[k2] + sg * o3 * Math.cos(h2), path.pz[k2] - sg * o3 * Math.sin(h2), h2 + Math.PI, 4]);
+    }
+  }
+  // street lamps: every ~28 m, more often through town and the city; lit at night and dusk
+  for (let i = 0, side = 1; i < n; ) {
+    const inTown = S === 'city' || ((i - town + n) % n) < townLen;
     const h = path.ph[i], sg = (side = -side), off = path.pw[i] / 2 + 0.7;
     const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
-    if (!sea(x, z) && !nearRoad(x, z, 0.5) && Math.abs(bend(i)) < 0.05) {
-      props.push(['roads', 'light-curved', x, z, Math.atan2(sg * Math.cos(h), -sg * Math.sin(h)), 6]);
-      path.lamps.push({ x: x - sg * 1.15 * Math.cos(h), z: z + sg * 1.15 * Math.sin(h), y: 3.9 });
+    if (!sea(x, z) && !nearRoad(x, z, 0.5) && Math.abs(bend(i)) < 0.05 && !inTunnel(path, i) && !inGap(path, i)) {
+      props.push(['roads', 'light-curved', x, z, Math.atan2(sg * Math.cos(h), -sg * Math.sin(h)), 6, py[i]]);
+      path.lamps.push({ x: x - sg * 1.15 * Math.cos(h), z: z + sg * 1.15 * Math.sin(h), y: py[i] + 3.9 });
     }
     i += inTown ? 72 : 112;
   }
   // start gantry spanning the road
-  props.push(['race', 'gantry-lights', path.px[0], path.pz[0], path.ph[0], Math.max(0.6, (path.pw[0] + 1.2) / 5)]);
+  props.push(['race', 'gantry-lights', path.px[0], path.pz[0], path.ph[0], Math.max(0.6, (path.pw[0] + 1.2) / 5), py[0]]);
   await addProps(props);
   if (S === 'island') { const pts = []; for (let i = 0; i < 120; i++) { const t = i / 120 * Math.PI * 2, r = path.coastR(t) + 2.5; pts.push([r * Math.cos(t), r * Math.sin(t)]); } return pts; }
-  const pts = []; for (let i = 0; i < path.n; i += 8) pts.push([path.px[i], path.pz[i]]);
+  const pts = []; for (let i = 0; i < n; i += 8) pts.push([path.px[i], path.pz[i]]);
   return pts;
 }
 
@@ -173,11 +302,11 @@ async function buildRoadTrack(style, opts) {
 // Returns { group, path, framePts, ground: { color, y } }. path.px/pz/ph/pw are centreline samples
 // every STEP metres (see courses.js: position, heading, road width); path.y is the road surface height.
 export async function buildWorld(opts) {
-  trackGroup = new THREE.Group();
+  trackGroup = new THREE.Group(); heightAt = () => 0;
   const framePts = opts.type === 'circuit' ? await buildCircuit(opts) : await buildRoadTrack(opts.type, opts);
   let wMin = Infinity, wMax = 0; for (let i = 0; i < path.n; i++) { wMin = Math.min(wMin, path.pw[i]); wMax = Math.max(wMax, path.pw[i]); }
   path.wideText = (wMin / CAR_W).toFixed(1) + '–' + (wMax / CAR_W).toFixed(1) + ' cars wide';
-  return { group: trackGroup, path, framePts, ground: groundInfo };
+  return { group: trackGroup, path, framePts, ground: groundInfo, heightAt };
 }
 export function disposeGroup(g) {
   g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
