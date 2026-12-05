@@ -2,17 +2,17 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-025608';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-025608';
-import { STEP } from './lib/courses.js?v=20261205-025608';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-025608';
-import { IsoView } from './lib/view.js?v=20261205-025608';
-import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-025608';
-import { makeCar } from './game/style.js?v=20261205-025608';
-import { createFx } from './game/fx.js?v=20261205-025608';
-import * as G from './game/profile.js?v=20261205-025608';
-import * as S from './game/saves.js?v=20261205-025608';
-import { createAudio } from './game/audio.js?v=20261205-025608';
+import { setSeed, rng } from './lib/rng.js?v=20261205-030137';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-030137';
+import { STEP } from './lib/courses.js?v=20261205-030137';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-030137';
+import { IsoView } from './lib/view.js?v=20261205-030137';
+import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-030137';
+import { makeCar } from './game/style.js?v=20261205-030137';
+import { createFx } from './game/fx.js?v=20261205-030137';
+import * as G from './game/profile.js?v=20261205-030137';
+import * as S from './game/saves.js?v=20261205-030137';
+import { createAudio } from './game/audio.js?v=20261205-030137';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -552,6 +552,7 @@ $('start').addEventListener('click', newRace);
 $('again').addEventListener('click', newRace);
 $('setup').addEventListener('click', openGarage);
 function openGarage() {
+  if (updateReady) { location.reload(); return; }
   audio.music('title');
   setClass('hud', 'hidden', true); setClass('controls', 'hidden', true);
   show('garage');
@@ -721,6 +722,20 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 $('build').textContent = 'Build ' + BUILD;
+// Home-screen apps keep the old page around. On launch and whenever the app comes back to the
+// front, ask the server for the current build; if it's newer, reload while on a menu.
+let updateReady = false;
+async function checkUpdate() {
+  if (BUILD === 'dev') return;
+  try {
+    const html = await (await fetch('race.html?check=' + Date.now(), { cache: 'no-store' })).text();
+    const live = (html.match(/src\/race\.js\?v=([\w-]+)/) || [])[1];
+    if (live && live !== BUILD) updateReady = true;
+  } catch { /* offline: keep playing */ }
+  if (updateReady && phase === 'attract') location.reload();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setTimeout(checkUpdate, 1500);
 measure();
 setSeed(seed);
 await startAttract();

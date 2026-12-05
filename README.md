@@ -78,6 +78,7 @@ a refresh after that picks up the new build.
 | `src/game/fx.js` | Effects: tire smoke, skid marks, sparks, lights, rain |
 | `src/lib/` | Shared code: models, course generation, world building, camera |
 | `docs/DESIGN.md` | Stats, overtake formula, drivers, run structure |
+| `assets/icons/`, `icon-render.html` | App icon (re-render with `python3 tools/make_icon.py`) |
 | `tools/` | Python scripts for checking and previewing assets |
 
 ## Tests

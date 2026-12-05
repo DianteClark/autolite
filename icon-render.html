@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- Renders the app icon: open via a local server, then tools/make_icon.py saves the PNGs. -->
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head><body style="margin:0;background:#000">
+<canvas id="c" width="1024" height="1024"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { makeCar } from './src/game/style.js?v=20261205-030137';
+const S = 1024, out = document.getElementById('c'), g = out.getContext('2d');
+// background: deep night-blue with a warm glow low right, like headlights on a pass at dusk
+const bg = g.createRadialGradient(S * 0.62, S * 0.68, 40, S * 0.5, S * 0.5, S * 0.8);
+bg.addColorStop(0, '#3a2a5e'); bg.addColorStop(0.45, '#1b1d33'); bg.addColorStop(1, '#0b0c14');
+g.fillStyle = bg; g.fillRect(0, 0, S, S);
+// a winding road ribbon behind the car
+g.save(); g.lineCap = 'round';
+const road = () => { g.beginPath(); g.moveTo(-80, S * 0.30); g.bezierCurveTo(S * 0.35, S * 0.18, S * 0.25, S * 0.62, S * 0.62, S * 0.66); g.bezierCurveTo(S * 0.88, S * 0.69, S * 0.95, S * 0.9, S * 1.1, S * 0.95); };
+g.strokeStyle = '#e9e4d8'; g.lineWidth = 196; road(); g.stroke();
+g.strokeStyle = '#2b2d3a'; g.lineWidth = 172; road(); g.stroke();
+g.strokeStyle = '#F5C542'; g.lineWidth = 9; g.setLineDash([46, 40]); road(); g.stroke();
+g.restore();
+// speed streaks
+const streak = (y, x0, len, w, col) => { const gr = g.createLinearGradient(x0, 0, x0 + len, 0); gr.addColorStop(0, col + '00'); gr.addColorStop(1, col); g.fillStyle = gr; g.save(); g.translate(0, y); g.transform(1, 0, -0.35, 1, 0, 0); g.fillRect(x0, 0, len, w); g.restore(); };
+streak(S * 0.40, 40, 360, 14, '#5ED3E0'); streak(S * 0.47, 0, 300, 8, '#F5C542'); streak(S * 0.80, 60, 280, 10, '#5ED3E0');
+// the car, rendered by three.js with the game's own styling code
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(S, S); renderer.setPixelRatio(1);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a2a5e, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(-4, 6, 5); scene.add(sun);
+const rim = new THREE.DirectionalLight(0x5ed3e0, 2.0); rim.position.set(5, 2, -4); scene.add(rim);
+const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
+const car = await makeCar('car', 'race', { paint: '#E5484D', carbonHood: true, spoiler: true });
+car.group.scale.setScalar(2.2 / car.width);
+car.group.rotation.y = 0.75; // nose toward the viewer, three-quarter view
+scene.add(car.group);
+cam.position.set(0, 4.6, 11.5); cam.lookAt(-0.35, -0.55, 0);
+renderer.render(scene, cam);
+// soft shadow under the car, then the car
+g.save(); g.fillStyle = 'rgba(0,0,0,0.45)'; g.filter = 'blur(28px)'; g.beginPath(); g.ellipse(S * 0.56, S * 0.72, S * 0.30, S * 0.07, 0.35, 0, 7); g.fill(); g.restore();
+g.drawImage(renderer.domElement, S * 0.02, S * 0.17);
+// wordmark-style "A" badge top left
+g.save(); g.translate(S * 0.12, S * 0.24); g.transform(1, 0, -0.18, 1, 0, 0);
+g.font = 'italic 900 230px system-ui, sans-serif'; g.lineJoin = 'round';
+g.strokeStyle = '#0b0c14'; g.lineWidth = 26; g.strokeText('A', 0, 0);
+g.fillStyle = '#F5C542'; g.fillText('A', 0, 0);
+g.restore();
+window.iconReady = true;
+</script></body></html>

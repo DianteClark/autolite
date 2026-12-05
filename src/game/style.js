@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-025608';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-030137';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
 const built = new Map();    // model + style -> geometry with material groups

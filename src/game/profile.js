@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-025608';
-import * as S from './saves.js?v=20261205-025608';
+import { SKILLS } from './sim.js?v=20261205-030137';
+import * as S from './saves.js?v=20261205-030137';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
