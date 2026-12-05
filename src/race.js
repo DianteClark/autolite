@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-082437';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-082437';
-import { STEP } from './lib/courses.js?v=20261205-082437';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-082437';
-import { IsoView } from './lib/view.js?v=20261205-082437';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-082437';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-082437';
+import { setSeed, rng } from './lib/rng.js?v=20261205-082825';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-082825';
+import { STEP } from './lib/courses.js?v=20261205-082825';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-082825';
+import { IsoView } from './lib/view.js?v=20261205-082825';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-082825';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-082825';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-082437';
-import * as G from './game/profile.js?v=20261205-082437';
-import * as S from './game/saves.js?v=20261205-082437';
-import * as SN from './game/season.js?v=20261205-082437';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-082437';
-import { createAudio } from './game/audio.js?v=20261205-082437';
+import { createFx } from './game/fx.js?v=20261205-082825';
+import * as G from './game/profile.js?v=20261205-082825';
+import * as S from './game/saves.js?v=20261205-082825';
+import * as SN from './game/season.js?v=20261205-082825';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-082825';
+import { createAudio } from './game/audio.js?v=20261205-082825';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -669,11 +669,12 @@ function handleEvents() {
       fx.sparks(looks.get(e.a).group.position, 40);
       keyMoment(e.a, 2.0);
     } else if (e.type === 'finish' && e.a.place === 1 && !e.a.isPlayer) {
-      say(`${e.a.name} takes the win!`, true);
+      say(offer && offer.duel ? `${e.a.name} crosses the line first!` : `${e.a.name} takes the win!`, true);
     } else if (e.type === 'finish' && e.a.isPlayer) {
-      say(player.place === 1 ? `${player.name} WINS IT!` : `${player.name} home in P${player.place}.`, true);
+      const duelRun = offer && offer.duel;
+      say(duelRun ? (player.place === 1 ? `${player.name} crosses first!` : `${player.name} right on the bumper at the line!`) : player.place === 1 ? `${player.name} WINS IT!` : `${player.name} home in P${player.place}.`, true);
       if (player.place === 1) hiMoment(5, player, race.finishOrder[1] || null, 'the win');
-      toast(player.place === 1 ? 'You win!' : `Finished P${player.place}`, 'good');
+      if (!duelRun) toast(player.place === 1 ? 'You win!' : `Finished P${player.place}`, 'good');
       audio.play(player.place === 1 ? 'win' : player.place <= 3 ? 'finish' : 'lose', { volume: 0.8 }); audio.engineOff(); audio.screech(0);
       if (player.place <= 3) audio.cheer(3.2, 0.2);
       setTimeout(endRace, 1800);

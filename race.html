@@ -307,7 +307,9 @@
   #result-list li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #343745; }
   #result-list li span { width: 24px; color: #A3A7B7; font-weight: 700; }
   #result-list li.me { color: #F5C542; font-weight: 800; }
-  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #A3A7B7; }
+  #loading { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; font-weight: 700; color: #A3A7B7; background: radial-gradient(circle at 50% 45%, #23252F, #121318 75%); }
+  #loading::before { content: ''; width: 120px; height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, #F5C542 0 18px, transparent 18px 34px); background-size: 34px 6px; animation: roadrun 0.45s linear infinite; }
+  @keyframes roadrun { to { background-position: -34px 0; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
@@ -587,6 +589,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-082437"></script>
+<script type="module" src="src/race.js?v=20261205-082825"></script>
 </body>
 </html>
