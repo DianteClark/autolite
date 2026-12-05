@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-080713';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-081731';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
@@ -72,12 +72,12 @@ function analyse(model) {
   const geo = model.geo, pos = geo.attributes.position, uv = geo.attributes.uv, nTri = pos.count / 3;
   const pal = palette(model.mat.map);
   const bb = geo.boundingBox, len = bb.max.z - bb.min.z, hgt = bb.max.y - bb.min.y;
-  const colour = new Array(nTri), area = new Float32Array(nTri), cy = new Float32Array(nTri), cz = new Float32Array(nTri), ny = new Float32Array(nTri);
+  const colour = new Array(nTri), area = new Float32Array(nTri), cy = new Float32Array(nTri), cz = new Float32Array(nTri), ny = new Float32Array(nTri), nx = new Float32Array(nTri), lum = new Float32Array(nTri);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
   const byColour = new Map();
   for (let t = 0; t < nTri; t++) {
     a.fromBufferAttribute(pos, t * 3); b.fromBufferAttribute(pos, t * 3 + 1); c.fromBufferAttribute(pos, t * 3 + 2);
-    n.crossVectors(b.clone().sub(a), c.clone().sub(a)); area[t] = n.length() / 2; n.normalize(); ny[t] = n.y;
+    n.crossVectors(b.clone().sub(a), c.clone().sub(a)); area[t] = n.length() / 2; n.normalize(); ny[t] = n.y; nx[t] = n.x;
     cy[t] = (a.y + b.y + c.y) / 3; cz[t] = (a.z + b.z + c.z) / 3;
     if (!pal || !uv) continue;
     const u = (uv.getX(t * 3) + uv.getX(t * 3 + 1) + uv.getX(t * 3 + 2)) / 3, v = (uv.getY(t * 3) + uv.getY(t * 3 + 1) + uv.getY(t * 3 + 2)) / 3;
@@ -85,7 +85,7 @@ function analyse(model) {
     const vv = v - Math.floor(v), py = Math.min(pal.h - 1, Math.max(0, Math.floor((pal.flipY ? 1 - vv : vv) * pal.h)));
     const k = (py * pal.w + px) * 4, r = pal.data[k], gg = pal.data[k + 1], bl = pal.data[k + 2];
     // Kenney shades each colour with a little gradient, so group strong colours by hue, not exact value
-    const mx = Math.max(r, gg, bl), mn = Math.min(r, gg, bl), sat = mx - mn;
+    const mx = Math.max(r, gg, bl), mn = Math.min(r, gg, bl), sat = mx - mn; lum[t] = mx;
     const glassy = bl > r + 25 && bl > gg - 10 && r > 120; // pale blue windows
     if (glassy) { colour[t] = -2; continue; }
     if (sat < 45) { colour[t] = mx > 190 ? -3 : -1; continue; } // -3: white paint, the body of a white car
@@ -106,7 +106,18 @@ function analyse(model) {
   const whiteBody = bodyKey === null && white > total * 0.07;
   const body = [], hood = [], roof = [];
   // the body colour plus its neighbouring hues (darker and lighter shades of the same paint)
-  const isBody = (t) => whiteBody ? colour[t] === -3 : bodyKey !== null && colour[t] >= 0 && Math.min((colour[t] - bodyKey + 18) % 18, (bodyKey - colour[t] + 18) % 18) <= 1;
+  // rims: light grey, sideways-facing faces low on the car (the hubs inside the dark tyres)
+  // Find each axle's tyres (dark faces low down, front and back), then take light faces inside their outline.
+  const rims = new Set(), midZ = (bb.min.z + bb.max.z) / 2, tyre = [[Infinity, -Infinity, Infinity, -Infinity], [Infinity, -Infinity, Infinity, -Infinity]];
+  for (let t = 0; t < nTri; t++) if (colour[t] === -1 && lum[t] < 105 && Math.abs(nx[t]) > 0.7 && cy[t] < bb.min.y + 0.5 * hgt) {
+    const w = tyre[cz[t] > midZ ? 0 : 1]; w[0] = Math.min(w[0], cz[t]); w[1] = Math.max(w[1], cz[t]); w[2] = Math.min(w[2], cy[t]); w[3] = Math.max(w[3], cy[t]);
+  }
+  for (let t = 0; t < nTri; t++) {
+    if (!(colour[t] === -1 || colour[t] === -2 || colour[t] === -3) || lum[t] < 125 || Math.abs(nx[t]) < 0.7) continue; // pale blue-grey hubs read as glass
+    const w = tyre[cz[t] > midZ ? 0 : 1], pz = (w[1] - w[0]) * 0.12, py = (w[3] - w[2]) * 0.12;
+    if (cz[t] > w[0] + pz && cz[t] < w[1] - pz && cy[t] > w[2] + py && cy[t] < w[3] - py) rims.add(t);
+  }
+  const isBody = (t) => whiteBody ? colour[t] === -3 && !rims.has(t) : bodyKey !== null && colour[t] >= 0 && Math.min((colour[t] - bodyKey + 18) % 18, (bodyKey - colour[t] + 18) % 18) <= 1;
   let topY = -Infinity;
   for (let t = 0; t < nTri; t++) if (isBody(t) && ny[t] > 0.75) topY = Math.max(topY, cy[t]);
   for (let t = 0; t < nTri; t++) {
@@ -118,15 +129,15 @@ function analyse(model) {
   // rear deck height, for the spoiler
   let deck = bb.min.y + hgt * 0.55;
   for (let t = 0; t < nTri; t++) if (ny[t] > 0.6 && cz[t] < bb.min.z + 0.25 * len) deck = Math.max(deck, cy[t]);
-  const glass = new Set(); for (let t = 0; t < nTri; t++) if (colour[t] === -2) glass.add(t);
-  const out = { body: new Set(body), hood: new Set(hood), roof: new Set(roof), glass, deck, bb, hasBody: bodyKey !== null || whiteBody };
+  const glass = new Set(); for (let t = 0; t < nTri; t++) if (colour[t] === -2 && !rims.has(t)) glass.add(t); // (tinted windows never darken the hubs)
+  const out = { body: new Set(body), hood: new Set(hood), roof: new Set(roof), glass, rims, deck, bb, hasBody: bodyKey !== null || whiteBody };
   analysed.set(model, out);
   return out;
 }
 
-// Geometry with four material groups: 0 stock, 1 paint, 2 carbon, 3 tinted glass.
+// Geometry with five material groups: 0 stock, 1 paint, 2 carbon, 3 tinted glass, 4 rims.
 function styledGeometry(model, style) {
-  const key = model.geo.uuid + JSON.stringify([style.paint, style.carbonHood, style.carbonRoof, !!style.tint]);
+  const key = model.geo.uuid + JSON.stringify([style.paint, style.carbonHood, style.carbonRoof, !!style.tint, !!style.rims]);
   if (built.has(key)) return built.get(key);
   const info = analyse(model), src = model.geo, nTri = src.attributes.position.count / 3;
   const groupOf = (t) => {
@@ -134,9 +145,10 @@ function styledGeometry(model, style) {
     if (style.carbonRoof && info.roof.has(t)) return 2;
     if (style.paint && style.paint !== 'stock' && info.body.has(t)) return 1;
     if (style.tint && info.glass.has(t)) return 3;
+    if (style.rims && info.rims.has(t)) return 4;
     return 0;
   };
-  const order = [[], [], [], []];
+  const order = [[], [], [], [], []];
   for (let t = 0; t < nTri; t++) order[groupOf(t)].push(t);
   const geo = new THREE.BufferGeometry();
   for (const name of Object.keys(src.attributes)) {
@@ -160,11 +172,11 @@ function styledGeometry(model, style) {
 export async function makeCar(kit, name, style = {}) {
   const model = await loadCar(kit, name);
   const group = new THREE.Group();
-  const needsStyle = style.paint && style.paint !== 'stock' || style.carbonHood || style.carbonRoof || style.tint;
+  const needsStyle = style.paint && style.paint !== 'stock' || style.carbonHood || style.carbonRoof || style.tint || style.rims;
   let body;
   if (needsStyle) {
     const geo = styledGeometry(model, style);
-    body = new THREE.Mesh(geo, [model.mat, paintMaterial(style.paint === 'stock' ? '#ffffff' : style.paint, style.finish), carbonMaterial(), tintMat]);
+    body = new THREE.Mesh(geo, [model.mat, paintMaterial(style.paint === 'stock' ? '#ffffff' : style.paint, style.finish), carbonMaterial(), tintMat, paintMaterial(style.rims || '#cccccc', 'metallic')]);
   } else body = new THREE.Mesh(model.geo, model.mat);
   body.castShadow = true;
   group.add(body);

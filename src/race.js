@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-080713';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-080713';
-import { STEP } from './lib/courses.js?v=20261205-080713';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-080713';
-import { IsoView } from './lib/view.js?v=20261205-080713';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-080713';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-080713';
+import { setSeed, rng } from './lib/rng.js?v=20261205-081731';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-081731';
+import { STEP } from './lib/courses.js?v=20261205-081731';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-081731';
+import { IsoView } from './lib/view.js?v=20261205-081731';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-081731';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-081731';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-080713';
-import * as G from './game/profile.js?v=20261205-080713';
-import * as S from './game/saves.js?v=20261205-080713';
-import * as SN from './game/season.js?v=20261205-080713';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-080713';
-import { createAudio } from './game/audio.js?v=20261205-080713';
+import { createFx } from './game/fx.js?v=20261205-081731';
+import * as G from './game/profile.js?v=20261205-081731';
+import * as S from './game/saves.js?v=20261205-081731';
+import * as SN from './game/season.js?v=20261205-081731';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-081731';
+import { createAudio } from './game/audio.js?v=20261205-081731';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -724,6 +724,7 @@ function renderGarage() {
       + (up.decal || up.number ? `<div class="swatches">${G.DECAL_COLORS.map((c) => `<button type="button" class="sw ${up.decalColor === c ? 'sel' : ''}" data-act="decalc" data-key="${c}" style="background:${c}" aria-label="Livery colour ${c}"></button>`).join('')}</div>` : '') + `</div>`
       + modRow('carbonHood') + modRow('carbonRoof')
       + (up.aero ? `<div class="row col"><div class="name">Spoiler style</div><div class="decals">${btn('Wing', 'spoilert', 'a', true, (up.spoilerType || 'a') === 'a' ? 'sel' : 'ghost')}${btn('Ducktail', 'spoilert', 'b', true, up.spoilerType === 'b' ? 'sel' : 'ghost')}</div></div>` : '')
+      + `<div class="row col"><div class="name">Rims</div><div class="swatches"><button type="button" class="sw ${up.rims ? '' : 'sel'}" data-act="rims" data-key="" aria-label="Stock rims">–</button>${G.RIMS.map((c) => `<button type="button" class="sw ${up.rims === c ? 'sel' : ''}" data-act="rims" data-key="${c}" style="background:${c}" aria-label="Rims ${c}"></button>`).join('')}</div></div>`
       + `<div class="row col"><div class="name">Boost flame <small class="muted">(Push and surges)</small></div><div class="swatches">${G.FLAMES.map((c) => `<button type="button" class="sw ${(up.flame || G.FLAMES[0]) === c ? 'sel' : ''}" data-act="flame" data-key="${c}" style="background:${c}" aria-label="Flame ${c}"></button>`).join('')}</div></div>`
       + modRow('glow')
       + (up.glow ? `<div class="row col"><div class="name">Glow colour</div><div class="swatches">${G.GLOWS.map((c) => `<button type="button" class="sw ${up.glowColor === c ? 'sel' : ''}" data-act="glowc" data-key="${c}" style="background:${c}" aria-label="Glow ${c}"></button>`).join('')}</div></div>` : '');
@@ -752,7 +753,7 @@ $('g-rows').addEventListener('click', (e) => {
   const actions = {
     upgrade: () => G.upgrade(p, key), train: () => G.train(p, key), buy: () => G.buyCar(p, key), select: () => G.selectCar(p, key),
     num: () => G.setNumber(p, +key === 0 ? 1 + Math.floor(Math.random() * 99) : ((up2().number || 0) + +key + 100) % 100),
-    decal: () => G.setDecal(p, key), decalc: () => G.setDecalColor(p, key), finish: () => G.setFinish(p, key), tint: () => G.setTint(p), spoilert: () => G.setSpoilerType(p, key), flame: () => G.setFlame(p, key),
+    decal: () => G.setDecal(p, key), decalc: () => G.setDecalColor(p, key), finish: () => G.setFinish(p, key), tint: () => G.setTint(p), spoilert: () => G.setSpoilerType(p, key), flame: () => G.setFlame(p, key), rims: () => G.setRims(p, key || null),
     mod: () => G.buyMod(p, key), paint: () => G.setPaint(p, key), glowc: () => G.setGlowColor(p, key), compound: () => G.setCompound(p, key), setup: () => G.setSetup(p, ...key.split(':')),
     skill: () => G.buySkill(p, key), equip: () => G.toggleSkill(p, key) || (toast(`Only ${G.SKILL_SLOTS} skills at once: unequip one first`, 'bad'), true), none: () => true,
   };

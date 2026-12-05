@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-080713';
-import * as S from './saves.js?v=20261205-080713';
+import { SKILLS } from './sim.js?v=20261205-081731';
+import * as S from './saves.js?v=20261205-081731';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -100,7 +100,7 @@ export function carStats(p, id = p.current) {
 }
 export function carStyle(p, id = p.current) {
   const c = p.cars[id];
-  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null, number: c.number || 0, decal: c.decal || null, decalColor: c.decalColor || '#f2f2f5', finish: c.finish || 'gloss', tint: !!c.tint, spoilerType: c.spoilerType || 'a', flame: c.flame || '#5ed3e0' };
+  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null, number: c.number || 0, decal: c.decal || null, decalColor: c.decalColor || '#f2f2f5', finish: c.finish || 'gloss', tint: !!c.tint, spoilerType: c.spoilerType || 'a', flame: c.flame || '#5ed3e0', rims: c.rims || null };
 }
 export function playerEntrant(p) {
   const c = p.cars[p.current];
@@ -145,6 +145,8 @@ export const FLAMES = ['#5ed3e0', '#f08a3c', '#ec4899', '#7fd46a', '#8b5cf6', '#
 export function setFinish(p, f) { car(p).finish = f; saveProfile(p); return true; }
 export function setTint(p) { car(p).tint = car(p).tint ? 0 : 1; saveProfile(p); return true; }
 export function setSpoilerType(p, t) { car(p).spoilerType = t; saveProfile(p); return true; }
+export const RIMS = ['#f2f2f5', '#16171f', '#f5c542', '#e5484d', '#5ed3e0', '#ec4899'];
+export function setRims(p, c) { car(p).rims = c; saveProfile(p); return true; }
 export function setFlame(p, c) { car(p).flame = c; saveProfile(p); return true; }
 export function setNumber(p, n) { car(p).number = Math.max(0, Math.min(99, n | 0)); saveProfile(p); return true; }
 export function setDecal(p, d) { car(p).decal = d === 'none' ? null : d; saveProfile(p); return true; }
