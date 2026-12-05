@@ -1,4 +1,4 @@
-import * as P from './portrait.js?v=20261205-073025';
+import * as P from './portrait.js?v=20261205-073918';
 // Save slots and transfer codes. Several named profiles live in the browser's localStorage;
 // any of them can be turned into a transfer code (letters and digits in groups of five) that
 // holds the whole save, works offline, and can be typed or pasted back in on another device.
@@ -34,7 +34,6 @@ function store() {
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export function listProfiles() { const s = store(); return Object.values(s.profiles).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0)); }
 export function activeProfile() { const s = store(); return s.active && s.profiles[s.active] ? s.profiles[s.active] : null; }
-export function activeId() { return store().active || null; }
 export function setActive(id) { const s = store(); if (s.profiles[id]) { s.active = id; s.profiles[id].lastPlayed = Date.now(); write(STORE, s); } }
 export function putProfile(p) { const s = store(); if (!p.id) p.id = newId(); s.profiles[p.id] = p; write(STORE, s); return p; }
 export function addProfile(p, makeActive = true) { p.id = newId(); p.lastPlayed = Date.now(); const s = store(); s.profiles[p.id] = p; if (makeActive) s.active = p.id; write(STORE, s); return p; }

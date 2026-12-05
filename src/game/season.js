@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-073025';
-import { SKILLS } from './sim.js?v=20261205-073025';
+import { rng } from '../lib/rng.js?v=20261205-073918';
+import { SKILLS } from './sim.js?v=20261205-073918';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -397,7 +397,6 @@ export function nextNodes(s) {
   return s.map[L][k].links;
 }
 export function moveTo(s, k) { s.pos = { L: s.pos.L + 1, k }; s.map[s.pos.L][k].visited = true; return s.map[s.pos.L][k]; }
-export const currentNode = (s) => (s.pos.L >= 0 ? s.map[s.pos.L][s.pos.k] : null);
 export function rest(s, car) { car.damage = Math.round(car.damage * ((s.heat || 0) >= 4 ? 0.75 : 0.5)); s.rerolls++; }
 
 // ---- rival memory: what happened between you and each rival this season ----

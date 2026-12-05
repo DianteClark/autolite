@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-073025';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-073918';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
@@ -188,7 +188,6 @@ export async function makeCar(kit, name, style = {}) {
   return { group, body, model, rear: bb.min.z, front: bb.max.z, width: model.width, height: bb.max.y };
 }
 // Whether a car can be repainted (some stock liveries, like the police car, have no single body colour).
-export async function canRepaint(kit, name) { return analyse(await loadCar(kit, name)).hasBody; }
 
 // ---- decals: race numbers and liveries, projected onto the body so they wrap its shape ----
 const decalTex = new Map(), decalGeo = new Map();
