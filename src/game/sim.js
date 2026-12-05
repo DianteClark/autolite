@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-065924';
-import { CAR_W } from '../lib/models.js?v=20261205-065924';
-import { STEP } from '../lib/courses.js?v=20261205-065924';
+import { rng } from '../lib/rng.js?v=20261205-070324';
+import { CAR_W } from '../lib/models.js?v=20261205-070324';
+import { STEP } from '../lib/courses.js?v=20261205-070324';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -196,7 +196,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         const yieldLat = lane === 0 ? (ahead.lat >= 0 ? room : -room) : -lane * room;
         if (Math.abs(lat - yieldLat) < sep) continue;
       }
-      if (!race.racers.some((o) => o !== r && o !== ahead && onTrack(o) && Math.abs(o.lat - lat) < SIDE && gap(r, o) > -2.5 && gap(r, o) < Math.max(4, gap(r, ahead || r) + 2))) return lane;
+      if (!race.racers.some((o) => o !== r && o !== ahead && onTrack(o) && Math.abs(o.lat - lat) < SIDE && gap(r, o) > -2.5 && gap(r, o) < Math.max(4, gap(r, ahead || r) + 8))) return lane;
     }
     return null;
   }
@@ -280,11 +280,11 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         if (r.pass) { // finishing a won overtake: get past, then the pass is done
           const b = r.pass.b, g = gap(b, r);
           if (g > MIN_GAP + 0.5 || !onTrack(b)) { r.pass = null; race.events.push({ type: 'passed', a: r, b }); }
-          else vt = Math.max(vt, b.v + 3.5); // (the car being passed lifts off: see below)
+          else vt = Math.max(vt, b.v + 5); // (the car being passed lifts off: see below)
         }
         // a car being passed lifts off while the passer is alongside
         // (harder if the pass is taking too long, e.g. traffic ahead of the passer)
-        for (const o of race.racers) if (o.pass && o.pass.b === r && Math.abs(gap(r, o)) < 4) vt = Math.min(vt, Math.max(2, o.v - (race.clock > o.pass.until ? 4 : 1.5)));
+        for (const o of race.racers) if (o.pass && o.pass.b === r && Math.abs(gap(r, o)) < 4) vt = Math.min(vt, Math.max(2, o.v - (race.clock > o.pass.until ? 5 : 2.5)));
         // slipstream: tucked in behind someone on a straight, you're a little faster
         const tow = carAhead(r, 9);
         if (tow && straightness(r.d) > 0.6) {

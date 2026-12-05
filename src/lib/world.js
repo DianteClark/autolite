@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-065924';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-065924';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-065924';
+import { rng } from './rng.js?v=20261205-070324';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-070324';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-070324';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -136,7 +136,8 @@ async function buildRoadTrack(style, opts) {
       const ix = k % nx, iz = Math.floor(k / nx), x = x0 + ix * G, z = z0 + iz * G, h = H[iz * nx + ix];
       pos.setXYZ(k, x, h, z);
       c.copy(c0).lerp(c1, 0.5 + 0.5 * Math.sin(x * 0.13 + z * 0.07) * Math.cos(z * 0.11 - x * 0.05));
-      if (h < 0.15 && S !== 'city' && S !== 'desert' && S !== 'snow') c.lerp(sand, Math.min(1, (0.15 - h) * 2));
+      if (h < 0.15 && (S === 'island' || S === 'seaside' || S === 'lake') && sea(x + 4, z) + sea(x - 4, z) + sea(x, z + 4) + sea(x, z - 4)) c.lerp(sand, Math.min(1, (0.15 - h) * 2)); // beaches only by the water
+      else if (h < -1 && tilt) c.lerp(new THREE.Color(0x3d7a3b), Math.min(1, (-1 - h) / 4)); // deeper valley grass
       col.set([c.r, c.g, c.b], k * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
