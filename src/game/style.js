@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-153652';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-154231';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
@@ -190,7 +190,7 @@ export async function makeCar(kit, name, style = {}) {
     m.castShadow = true;
     group.add(m);
   }
-  if (style.decal || style.number) addDecals(model, bb, style, group);
+  if (style.decal || (style.decals && style.decals.length) || style.number || style.sticker) addDecals(model, bb, style, group);
   if (style.glow) {
     const g = new THREE.Mesh(new THREE.PlaneGeometry((bb.max.x - bb.min.x) * 1.9, (bb.max.z - bb.min.z) * 1.35),
       new THREE.MeshBasicMaterial({ map: glowTexture(), color: new THREE.Color(style.glow), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -201,16 +201,23 @@ export async function makeCar(kit, name, style = {}) {
 }
 // ---- decals: race numbers and liveries, projected onto the body so they wrap its shape ----
 const decalTex = new Map(), decalGeo = new Map();
-function texFor(kind, color, number = 0, upright = false) {
-  const key = kind + color + number + upright;
+export const NUM_FONTS = { italic: 'italic 900 {s}px system-ui, sans-serif', block: '900 {s}px Impact, "Arial Black", sans-serif', mono: '800 {s}px ui-monospace, Menlo, monospace', round: '800 {s}px "Arial Rounded MT Bold", "Trebuchet MS", sans-serif' };
+// Sponsor stickers, earned from contracts and hunts: [text, ink, background]
+export const STICKERS = { kaze: ['KAZE TIRES', '#f2f2f5', '#e5484d'], ryu: ['RYU OIL', '#f5c542', '#16171f'], neon: ['NEON FIZZ', '#16171f', '#ec4899'], toge: ['TOGE WORKS', '#16171f', '#5ed3e0'], hoshi: ['HOSHI BRAKES', '#f2f2f5', '#3b82f6'], kumo: ['KUMO RACING', '#16171f', '#f2f2f5'] };
+function texFor(kind, color, number = 0, upright = false, font = 'italic') {
+  const key = kind + color + number + upright + font;
   if (decalTex.has(key)) return decalTex.get(key);
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = color; g.strokeStyle = color; g.lineJoin = 'round';
   if (kind === 'number') {
     c.width = c.height = 256; if (upright) { g.translate(256, 256); g.rotate(Math.PI); } g.fillStyle = '#f2f2f5'; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
     g.lineWidth = 10; g.strokeStyle = '#16171f'; g.stroke();
-    g.fillStyle = '#16171f'; g.font = `italic 900 ${number > 9 ? 130 : 160}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#16171f'; g.font = (NUM_FONTS[font] || NUM_FONTS.italic).replace('{s}', number > 9 ? 130 : 160); g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(number), 128, 138);
+  } else if (kind === 'sticker') { // a sponsor sticker: a rounded badge with the brand
+    const [text, ink, bg] = STICKERS[color] || STICKERS.kaze; c.width = 512; c.height = 160;
+    g.fillStyle = bg; g.beginPath(); g.roundRect(8, 8, 496, 144, 30); g.fill(); g.lineWidth = 8; g.strokeStyle = ink; g.stroke();
+    g.fillStyle = ink; g.font = 'italic 900 78px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 86, 470);
   } else if (kind === 'stripes') { // top view: two bars running the length (v axis)
     c.width = 256; c.height = 512; g.fillRect(70, 0, 40, 512); g.fillRect(146, 0, 40, 512);
   } else if (kind === 'gt') { // top view: one wide band with pinstripes either side
@@ -259,17 +266,23 @@ function addDecals(model, bb, style, group) {
     if (!decalGeo.has(k)) decalGeo.set(k, new DecalGeometry(body, pos, rot, size));
     return decalGeo.get(k);
   };
-  const add = (geo, tex) => { const m = new THREE.Mesh(geo, decalMat(tex)); m.renderOrder = 3; group.add(m); };
+  const add = (geo, tex, layer = 0) => { const m = new THREE.Mesh(geo, decalMat(tex)); m.renderOrder = 3 + layer; group.add(m); };
   const col = style.decalColor || '#f2f2f5';
-  if (style.decal === 'gt') add(proj('gt', new THREE.Vector3(0, bb.max.y, cz), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.55, Lz * 1.05, H * 1.4)), texFor('gt', col));
-  else if (style.decal === 'stripes') add(proj('stripes', new THREE.Vector3(0, bb.max.y, cz), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.55, Lz * 1.05, H * 1.4)), texFor('stripes', col));
-  else if (style.decal) for (const sg of [-1, 1]) {
-    add(proj(style.decal + sg, new THREE.Vector3(sg * bb.max.x, midY, cz), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(Lz * 0.9, H * 0.5, W * 0.7)), texFor(style.decal, col));
+  // up to three liveries stacked: each in its own layer, the first at the bottom
+  const list = (style.decals && style.decals.length ? style.decals : style.decal ? [style.decal] : []).slice(0, 3);
+  list.forEach((d, layer) => {
+    const c = layer && style.decalColor2 ? style.decalColor2 : col;
+    if (d === 'gt' || d === 'stripes') add(proj(d, new THREE.Vector3(0, bb.max.y, cz), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.55, Lz * 1.05, H * 1.4)), texFor(d, c), layer);
+    else for (const sg of [-1, 1]) add(proj(d + sg, new THREE.Vector3(sg * bb.max.x, midY, cz), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(Lz * 0.9, H * 0.5, W * 0.7)), texFor(d, c), layer);
+  });
+  if (style.sticker && STICKERS[style.sticker]) { // the sponsor on each rear quarter
+    const t = texFor('sticker', style.sticker), w = Lz * 0.26;
+    for (const sg of [-1, 1]) add(proj('stk' + sg, new THREE.Vector3(sg * bb.max.x, bb.min.y + H * 0.42, cz - Lz * 0.3), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(w, w * 0.31, W * 0.6)), t, 4);
   }
   if (style.number) {
-    const t = texFor('number', '#fff', style.number), s = Math.min(H * 0.34, Lz * 0.2);
+    const t = texFor('number', '#fff', style.number, false, style.numFont), s = Math.min(H * 0.34, Lz * 0.2);
     const open = H < W * 0.85; // open-wheel racers: number on the nose, not the cockpit
-    if (!open) for (const sg of [-1, 1]) add(proj('num' + sg, new THREE.Vector3(sg * bb.max.x, bb.min.y + H * 0.56, cz + Lz * 0.04), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(s, s, W * 0.5)), t);
-    add(proj('numtop' + open, new THREE.Vector3(0, bb.max.y, open ? cz + Lz * 0.3 : cz - Lz * 0.08), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * (open ? 0.3 : 0.42), W * (open ? 0.3 : 0.42), H * (open ? 1.2 : 0.6))), texFor('number', '#fff', style.number, true));
+    if (!open) for (const sg of [-1, 1]) add(proj('num' + sg, new THREE.Vector3(sg * bb.max.x, bb.min.y + H * 0.56, cz + Lz * 0.04), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(s, s, W * 0.5)), t, 5);
+    add(proj('numtop' + open, new THREE.Vector3(0, bb.max.y, open ? cz + Lz * 0.3 : cz - Lz * 0.08), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * (open ? 0.3 : 0.42), W * (open ? 0.3 : 0.42), H * (open ? 1.2 : 0.6))), texFor('number', '#fff', style.number, true, style.numFont), 5);
   }
 }

@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-153652';
-import * as S from './saves.js?v=20261205-153652';
+import { SKILLS } from './sim.js?v=20261205-154231';
+import * as S from './saves.js?v=20261205-154231';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -100,7 +100,7 @@ export function carStats(p, id = p.current) {
 }
 export function carStyle(p, id = p.current) {
   const c = p.cars[id];
-  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null, number: c.number || 0, decal: c.decal || null, decalColor: c.decalColor || '#f2f2f5', finish: c.finish || 'gloss', tint: !!c.tint, spoilerType: c.spoilerType || 'a', flame: c.flame || '#5ed3e0', rims: c.rims || null };
+  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null, number: c.number || 0, decal: c.decal || null, decals: c.decals && c.decals.length ? c.decals : c.decal ? [c.decal] : [], numFont: c.numFont || 'italic', sticker: c.sticker || null, decalColor: c.decalColor || '#f2f2f5', finish: c.finish || 'gloss', tint: !!c.tint, spoilerType: c.spoilerType || 'a', flame: c.flame || '#5ed3e0', rims: c.rims || null };
 }
 export function playerEntrant(p) {
   const c = p.cars[p.current];
@@ -149,7 +149,21 @@ export const RIMS = ['#f2f2f5', '#16171f', '#f5c542', '#e5484d', '#5ed3e0', '#ec
 export function setRims(p, c) { car(p).rims = c; saveProfile(p); return true; }
 export function setFlame(p, c) { car(p).flame = c; saveProfile(p); return true; }
 export function setNumber(p, n) { car(p).number = Math.max(0, Math.min(99, n | 0)); saveProfile(p); return true; }
-export function setDecal(p, d) { car(p).decal = d === 'none' ? null : d; saveProfile(p); return true; }
+export function setDecal(p, d) { car(p).decal = d === 'none' ? null : d; car(p).decals = d === 'none' ? [] : [d]; saveProfile(p); return true; }
+// Stack liveries: tap one to add it on top (up to three), tap it again to peel it off.
+export function toggleDecal(p, d) {
+  const c = car(p), list = (c.decals && c.decals.length ? c.decals : c.decal ? [c.decal] : []).slice();
+  if (d === 'none') list.length = 0; else if (list.includes(d)) list.splice(list.indexOf(d), 1); else { if (list.length >= 3) list.shift(); list.push(d); }
+  c.decals = list; c.decal = list[0] || null; saveProfile(p); return true;
+}
+export const NUM_FONT_LABELS = { italic: 'Italic', block: 'Block', mono: 'Mono', round: 'Round' };
+export function setNumFont(p, f) { car(p).numFont = f; saveProfile(p); return true; }
+export const STICKER_LABELS = { kaze: 'Kaze Tires', ryu: 'Ryu Oil', neon: 'Neon Fizz', toge: 'Toge Works', hoshi: 'Hoshi Brakes', kumo: 'Kumo Racing' };
+export function earnSticker(p) { // a sponsor you haven't got yet; null when you have them all
+  p.stickers = p.stickers || []; const left = Object.keys(STICKER_LABELS).filter((k) => !p.stickers.includes(k));
+  if (!left.length) return null; const k = left[Math.floor(Math.random() * left.length)]; p.stickers.push(k); saveProfile(p); return k;
+}
+export function setSticker(p, k) { car(p).sticker = k || null; saveProfile(p); return true; }
 export function setDecalColor(p, c) { car(p).decalColor = c; saveProfile(p); return true; }
 export function setCompound(p, compound) { car(p).compound = compound; saveProfile(p); return true; }
 export function buyCar(p, id) {

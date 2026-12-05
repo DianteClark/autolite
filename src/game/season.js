@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-153652';
-import { SKILLS } from './sim.js?v=20261205-153652';
+import { rng } from '../lib/rng.js?v=20261205-154231';
+import { SKILLS } from './sim.js?v=20261205-154231';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -179,7 +179,7 @@ export function newSeason(p, range, heat = 0, cls = null) {
   nemesis.style = { paint: nem.paint, carbonHood: true, carbonRoof: true, spoiler: true, glow: '#ec4899' }; nemesis.aero = 1;
   if (heat >= 5) { for (const k of ['rc', 'ctl', 'nrv', 'dft', 'eng', 'grip', 'arm']) nemesis[k] = clampStat(nemesis[k] + 1); for (const r of roster) if (!r.skills.length) r.skills = [pick(Object.keys(SKILLS))]; }
   roster.push(nemesis);
-  for (const r of roster) { if (r.aero) r.style.spoiler = true; r.style.number = 2 + Math.floor(rng() * 97); r.style.decal = rng() < 0.45 ? pick(['stripes', 'flames', 'bolt', 'checker', 'sakura', 'tiger', 'gt', 'waves', 'sun']) : null; r.style.decalColor = pick(['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0']); if (rng() < 0.3) r.style.rims = pick(['#f2f2f5', '#16171f', '#f5c542']); }
+  for (const r of roster) { if (r.aero) r.style.spoiler = true; r.style.number = 2 + Math.floor(rng() * 97); r.style.decal = rng() < 0.45 ? pick(['stripes', 'flames', 'bolt', 'checker', 'sakura', 'tiger', 'gt', 'waves', 'sun']) : null; r.style.decalColor = pick(['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0']); if (rng() < 0.3) r.style.rims = pick(['#f2f2f5', '#16171f', '#f5c542']); if (rng() < 0.35) r.style.sticker = pick(['kaze', 'ryu', 'neon', 'toge', 'hoshi', 'kumo']); if (r.style.decal && rng() < 0.25) r.style.decals = [r.style.decal, pick(['checker', 'stripes', 'gt'])]; }
   nemesis.style.decal = { Kaito: 'gt', Reina: 'bolt', Ryuji: 'tiger', Mika: 'sakura', Takeshi: 'flames', Yuna: 'waves', Haruki: 'bolt', Akane: 'flames', Jin: 'stripes', Luna: 'sakura', Kenji: 'checker', Sora: 'sun' }[nemesis.name] || 'bolt'; nemesis.style.decalColor = '#f2f2f5'; nemesis.style.number = 1;
   const s = {
     round: 0, rounds: ROUNDS, roster, points: Object.fromEntries([...roster.map((r) => [r.name, 0]), [p.driver.name, 0]]),

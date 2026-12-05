@@ -2,21 +2,21 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-153652';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-153652';
-import { STEP } from './lib/courses.js?v=20261205-153652';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-153652';
-import { IsoView } from './lib/view.js?v=20261205-153652';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL, MISTAKE_TIME, PERFECT_WINDOW } from './game/sim.js?v=20261205-153652';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-153652';
+import { setSeed, rng } from './lib/rng.js?v=20261205-154231';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-154231';
+import { STEP } from './lib/courses.js?v=20261205-154231';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-154231';
+import { IsoView } from './lib/view.js?v=20261205-154231';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL, MISTAKE_TIME, PERFECT_WINDOW } from './game/sim.js?v=20261205-154231';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-154231';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-153652';
-import * as G from './game/profile.js?v=20261205-153652';
-import * as S from './game/saves.js?v=20261205-153652';
-import * as SN from './game/season.js?v=20261205-153652';
-import * as GH from './game/ghost.js?v=20261205-153652';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-153652';
-import { createAudio } from './game/audio.js?v=20261205-153652';
+import { createFx } from './game/fx.js?v=20261205-154231';
+import * as G from './game/profile.js?v=20261205-154231';
+import * as S from './game/saves.js?v=20261205-154231';
+import * as SN from './game/season.js?v=20261205-154231';
+import * as GH from './game/ghost.js?v=20261205-154231';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-154231';
+import { createAudio } from './game/audio.js?v=20261205-154231';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -827,8 +827,12 @@ function renderGarage() {
       + `<div class="row col"><div class="name">Finish</div><div class="decals">${Object.entries(FINISHES).map(([f, l]) => `<button type="button" class="buy ${(up.finish || 'gloss') === f ? 'sel' : 'ghost'}" data-act="finish" data-key="${f}">${l}</button>`).join('')}</div></div>`
       + `<div class="row"><div class="info"><div class="name"><span>Tinted windows</span></div><div class="what">Dark glass all round.</div></div>${btn(up.tint ? 'On' : 'Off', 'tint', 0, true, up.tint ? 'sel' : 'ghost')}</div>`
       + `<div class="row"><div class="info"><div class="name"><span>Race number</span><span>${up.number || '–'}</span></div><div class="what">On both doors and the roof. 0 for none.</div></div><div class="numbtns">${btn('−', 'num', -1, true, 'ghost')}${btn('+', 'num', 1, true, 'ghost')}${btn('🎲', 'num', 0, true, 'ghost')}</div></div>`
-      + `<div class="row col"><div class="name">Livery</div><div class="decals">${['none', ...Object.keys(G.DECALS)].map((d) => `<button type="button" class="buy ${((up.decal || 'none') === d) ? 'sel' : 'ghost'}" data-act="decal" data-key="${d}">${d === 'none' ? 'None' : G.DECALS[d]}</button>`).join('')}</div>`
+      + (() => { const layers = up.decals && up.decals.length ? up.decals : up.decal ? [up.decal] : [];
+        return `<div class="row col"><div class="name">Livery <small class="muted">stack up to 3 · tap again to remove</small></div><div class="decals">${['none', ...Object.keys(G.DECALS)].map((d) => { const k = layers.indexOf(d);
+          return `<button type="button" class="buy ${(d === 'none' ? !layers.length : k >= 0) ? 'sel' : 'ghost'}" data-act="decal" data-key="${d}">${d === 'none' ? 'None' : G.DECALS[d]}${k >= 0 && layers.length > 1 ? ` <sup>${k + 1}</sup>` : ''}</button>`; }).join('')}</div>`; })()
       + (up.decal || up.number ? `<div class="swatches">${G.DECAL_COLORS.map((c) => `<button type="button" class="sw ${up.decalColor === c ? 'sel' : ''}" data-act="decalc" data-key="${c}" style="background:${c}" aria-label="Livery colour ${c}"></button>`).join('')}</div>` : '') + `</div>`
+      + (up.number ? `<div class="row col"><div class="name">Number font</div><div class="decals">${Object.entries(G.NUM_FONT_LABELS).map(([f, l]) => btn(l, 'numfont', f, true, (up.numFont || 'italic') === f ? 'sel' : 'ghost')).join('')}</div></div>` : '')
+      + `<div class="row col"><div class="name">Sponsor sticker <small class="muted">earned from sponsor deals and weekly hunts</small></div><div class="decals">${btn('None', 'sticker', '', true, up.sticker ? 'ghost' : 'sel')}${(p.stickers || []).map((k) => btn(G.STICKER_LABELS[k], 'sticker', k, true, up.sticker === k ? 'sel' : 'ghost')).join('') || '<span class="muted small">None yet: complete a sponsor deal in a season</span>'}</div></div>`
       + modRow('carbonHood') + modRow('carbonRoof')
       + (up.aero ? `<div class="row col"><div class="name">Spoiler style</div><div class="decals">${btn('Wing', 'spoilert', 'a', true, (up.spoilerType || 'a') === 'a' ? 'sel' : 'ghost')}${btn('Ducktail', 'spoilert', 'b', true, up.spoilerType === 'b' ? 'sel' : 'ghost')}</div></div>` : '')
       + `<div class="row col"><div class="name">Rims</div><div class="swatches"><button type="button" class="sw ${up.rims ? '' : 'sel'}" data-act="rims" data-key="" aria-label="Stock rims">–</button>${G.RIMS.map((c) => `<button type="button" class="sw ${up.rims === c ? 'sel' : ''}" data-act="rims" data-key="${c}" style="background:${c}" aria-label="Rims ${c}"></button>`).join('')}</div></div>`
@@ -862,7 +866,7 @@ $('g-rows').addEventListener('click', (e) => {
   const actions = {
     upgrade: () => G.upgrade(p, key), train: () => G.train(p, key), buy: () => G.buyCar(p, key), select: () => G.selectCar(p, key),
     num: () => G.setNumber(p, +key === 0 ? 1 + Math.floor(Math.random() * 99) : ((up2().number || 0) + +key + 100) % 100),
-    decal: () => G.setDecal(p, key), decalc: () => G.setDecalColor(p, key), finish: () => G.setFinish(p, key), tint: () => G.setTint(p), spoilert: () => G.setSpoilerType(p, key), flame: () => G.setFlame(p, key), rims: () => G.setRims(p, key || null),
+    decal: () => G.toggleDecal(p, key), numfont: () => G.setNumFont(p, key), sticker: () => G.setSticker(p, key || null), decalc: () => G.setDecalColor(p, key), finish: () => G.setFinish(p, key), tint: () => G.setTint(p), spoilert: () => G.setSpoilerType(p, key), flame: () => G.setFlame(p, key), rims: () => G.setRims(p, key || null),
     mod: () => G.buyMod(p, key), paint: () => G.setPaint(p, key), glowc: () => G.setGlowColor(p, key), compound: () => G.setCompound(p, key), setup: () => G.setSetup(p, ...key.split(':')),
     skill: () => G.buySkill(p, key), equip: () => G.toggleSkill(p, key) || (toast(`Only ${G.SKILL_SLOTS} skills at once: unequip one first`, 'bad'), true), none: () => true,
   };
@@ -1052,6 +1056,7 @@ function endRace() {
     for (const r of rows) if (!r.isPlayer) SN.remember(se, r.name, rows.indexOf(r) < pi || player.dnf ? 'beatMe' : 'iBeat');
     round = SN.recordRound(se, offer, rows.map((r) => r.name), player.name, player.dnf, ps);
     profile.cash += round.grudgeBonus + round.contractCash; profile.cash = Math.max(0, profile.cash);
+    if (round.contractCash > 0) { const k = G.earnSticker(profile); if (k) round.contractNote += ` · new sponsor sticker: ${G.STICKER_LABELS[k]}!`; }
     SN.afterRaceRepairs(se, car);
     // beat a nemesis: their paint is yours
     if (beatNemesis && nem.style.paint && !profile.extraPaints.includes(nem.style.paint) && !G.PAINTS.includes(nem.style.paint)) { profile.extraPaints.push(nem.style.paint); round.paintUnlocked = true; }
@@ -1068,6 +1073,7 @@ function endRace() {
       profile.hunt = offer.date;
       const reward = player.dnf ? 0 : [1000, 600, 350][pi] || 150;
       profile.cash += reward; dailyNote = `Weekly hunt reward: +$${reward}`;
+      if (pi === 0 && !player.dnf) { const k = G.earnSticker(profile); if (k) dailyNote += ` and the ${G.STICKER_LABELS[k]} sticker`; }
     }
   } else if (offer && offer.daily && !offer.trial && profile.daily !== offer.date) {
     profile.daily = offer.date;
