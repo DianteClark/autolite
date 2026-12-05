@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-150106';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-150106';
-import { STEP } from './lib/courses.js?v=20261205-150106';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-150106';
-import { IsoView } from './lib/view.js?v=20261205-150106';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-150106';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-150106';
+import { setSeed, rng } from './lib/rng.js?v=20261205-150130';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-150130';
+import { STEP } from './lib/courses.js?v=20261205-150130';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-150130';
+import { IsoView } from './lib/view.js?v=20261205-150130';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-150130';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-150130';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-150106';
-import * as G from './game/profile.js?v=20261205-150106';
-import * as S from './game/saves.js?v=20261205-150106';
-import * as SN from './game/season.js?v=20261205-150106';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-150106';
-import { createAudio } from './game/audio.js?v=20261205-150106';
+import { createFx } from './game/fx.js?v=20261205-150130';
+import * as G from './game/profile.js?v=20261205-150130';
+import * as S from './game/saves.js?v=20261205-150130';
+import * as SN from './game/season.js?v=20261205-150130';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-150130';
+import { createAudio } from './game/audio.js?v=20261205-150130';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -251,6 +251,15 @@ const CAM_LABEL = { follow: 'Follow', race: 'Race', track: 'Track', free: 'Free'
 let camMode = 'follow', moment = null, shake = 0;
 const followZoom = () => Math.max(1, view.bounds.w / 20); // about 20 m across the screen
 function keyMoment(r, secs, other = null) { moment = { r, other, until: race.clock + secs }; if (attract) { star = r; starUntil = race.clock + secs + 2; } }
+// Where the road is a distance d along it, and how hard it turns over the next 30 m (0 straight … 1 hairpin)
+function roadAt(d) { const L = path.length, i = Math.floor(((d % L) + L) % L / L * path.n) % path.n; return [path.px[i], path.pz[i]]; }
+function bendAhead(d) {
+  const L = path.length, idx = (x) => Math.floor(((x % L) + L) % L / L * path.n) % path.n;
+  let turn = 0, h0 = path.ph[idx(d)];
+  for (let k = 5; k <= 30; k += 5) { const h = path.ph[idx(d + k)]; turn += Math.abs(Math.atan2(Math.sin(h - h0), Math.cos(h - h0))); h0 = h; }
+  return Math.min(1, turn / 2.6);
+}
+let camBend = 0;
 function updateCamera(dt) {
   if (camMode !== 'free') {
     let zoom = 1, fx0 = view.bounds.cx, fz0 = view.bounds.cz;
@@ -262,7 +271,11 @@ function updateCamera(dt) {
     } else if (attract) {
       if (race.clock > starUntil) { star = pick(race.racers.filter((r) => !r.finished)) || star; starUntil = race.clock + 7; }
       [fx0, fz0] = at(star, 2); zoom = followZoom() * (screen === 'title' ? 0.55 : 0.8);
-    } else if (camMode === 'follow') { [fx0, fz0] = at(player, 3 + player.v * 0.18); zoom = followZoom(); }
+    } else if (camMode === 'follow') { // look down the road, not just along the car's nose; pull back for hairpins ahead
+      const bend = bendAhead(player.d), [cx, cz] = at(player, 0), [rx, rz] = roadAt(player.d + 4 + player.v * 0.25 * (1 - bend * 0.5));
+      camBend += (bend - camBend) * Math.min(1, dt * 1.5);
+      fx0 = cx * 0.35 + rx * 0.65; fz0 = cz * 0.35 + rz * 0.65; zoom = followZoom() / (1 + camBend * 0.35);
+    }
     else if (camMode === 'race' && moment && race.clock < moment.until) { [fx0, fz0] = at(moment.r, 0); zoom = followZoom() * 0.9; }
     view.tx = fx0; view.tz = fz0; view.tzoom = zoom;
     const focusCar = (slow && moment) ? moment.r : attract ? star : camMode === 'follow' ? player : (moment && race.clock < moment.until ? moment.r : null);

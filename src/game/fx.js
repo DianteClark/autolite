@@ -1,7 +1,7 @@
 // Little effects: tire smoke and skid marks when drifting, sparks on contact, brake lights,
 // headlights at night, and rain. Everything is pooled, so a busy race allocates nothing.
 import * as THREE from 'three';
-import { glowTexture } from './style.js?v=20261205-150106';
+import { glowTexture } from './style.js?v=20261205-150130';
 
 const SMOKE = 90, SKIDS = 700, SPARKS = 240, RAIN = 700;
 
