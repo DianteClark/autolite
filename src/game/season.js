@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-082831';
-import { SKILLS } from './sim.js?v=20261205-082831';
+import { rng } from '../lib/rng.js?v=20261205-082915';
+import { SKILLS } from './sim.js?v=20261205-082915';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -294,7 +294,7 @@ export const CONTRACTS = {
 // and/or the profile and returns a short result line.
 export function rollEvent(s) {
   const rival = pick(s.roster.filter((r) => !r.nemesis));
-  const kinds = ['sponsor', 'tuner', 'challenge', 'mechanic', 'nightdrive', 'rumor', 'photoshoot', 'junkyard', 'mentor', ...(s.roster.some((r) => r.grudge) ? ['truce', 'truce'] : [])];
+  const kinds = ['sponsor', 'tuner', 'challenge', 'mechanic', 'nightdrive', 'rumor', 'photoshoot', 'junkyard', 'mentor', 'carmeet', 'gamble', ...(s.roster.some((r) => r.grudge) ? ['truce', 'truce'] : [])];
   const kind = pick(kinds), c1 = pick(Object.keys(CONTRACTS)), c2 = pick(Object.keys(CONTRACTS).filter((k) => k !== c1));
   const grudge = s.roster.find((r) => r.grudge);
   return { kind, rival: kind === 'truce' && grudge ? grudge.name : rival.name, c1, c2, r1: 250 + Math.floor(rng() * 6) * 50, r2: 450 + Math.floor(rng() * 6) * 50 };
@@ -320,6 +320,10 @@ export function describeEvent(ev) {
       { label: 'Dig for parts ($100)', sub: 'Half the time: Armour +1 for the season. Otherwise, nothing' }, { label: 'Leave it', sub: 'Keep your cash' }] };
     case 'mentor': return { title: 'An old legend', text: 'A retired champion watches your last race. "Your hands are good. Your head is not. Yet."', choices: [
       { label: 'Racecraft lesson ($300)', sub: 'Racecraft +1 permanently' }, { label: 'Drift lesson ($300)', sub: 'Drift +1 permanently' }, { label: 'Thank them and go', sub: 'Nothing' }] };
+    case 'carmeet': return { title: 'Car meet under the bridge', text: 'Headlights, music, a crowd around every car. Someone is selling a used Pit Crew kit; someone else just wants to race for pinks… well, for cash.', choices: [
+      { label: 'Buy the pit kit ($180)', sub: 'Pit Crew boon: repairs now and after every race' }, { label: 'Show off the car', sub: '+1 Fame and +$60 in tips' }, { label: 'Head home early', sub: '+1 boon reroll' }] };
+    case 'gamble': return { title: 'The fortune teller', text: 'An old woman by the shrine reads your palm. "Tomorrow the road will test you. Pay, and I will tell you how."', choices: [
+      { label: 'Pay her ($120)', sub: 'Gambler\'s Spirit boon: +1 Risk boost every race' }, { label: 'Laugh it off', sub: 'Nothing… probably' }] };
     case 'truce': return { title: `${ev.rival} wants to talk`, text: `${ev.rival} finds you by the vending machines. "This feud is costing us both. Call it even?"`, choices: [
       { label: 'Shake hands', sub: `${ev.rival} lets the grudge go` }, { label: 'Put a bounty on it', sub: `Beat ${ev.rival} next race for $300; lose and pay $150` }] };
     default: return { title: 'Rumours in the paddock', text: 'Word is the nemesis is struggling with their tires this week.', choices: [
@@ -344,6 +348,11 @@ export function resolveEvent(s, k, p, car) {
     case 'photoshoot': if (k === 0) { p.cash += 150; p.fame = (p.fame || 0) + 2; return 'On the cover: +$150, +2 Fame'; } { const r = s.roster.find((x) => x.name === ev.rival); if (r) { r.grudge = true; r.persona = 'aggressive'; } return `${ev.rival} saw that`; }
     case 'junkyard': if (k === 0) { if (!pay(100)) return 'Not enough cash'; if (rng() < 0.5) { s.perks.cage = Math.min(2, (s.perks.cage || 0) + 1); return 'Found a roll cage!'; } return 'Nothing but rust'; } return '';
     case 'mentor': if (k < 2) { if (!pay(300)) return 'Not enough cash'; const key = k ? 'dft' : 'rc'; p.driver[key] = Math.min(10, p.driver[key] + 1); return k ? 'Drift +1' : 'Racecraft +1'; } return '';
+    case 'carmeet':
+      if (k === 0) return (s.perks.pit || 0) >= PERKS.pit.max ? 'You already have a crew' : pay(180) ? (takePerk(s, 'pit', p, car), 'Pit crew hired') : 'Not enough cash';
+      if (k === 1) { p.fame = (p.fame || 0) + 1; p.cash += 60; return '+1 Fame, +$60'; }
+      s.rerolls++; return '+1 reroll';
+    case 'gamble': if (k === 0) return (s.perks.gambler || 0) >= PERKS.gambler.max ? 'She smiles: "You already know."' : pay(120) ? (takePerk(s, 'gambler', p, car), "Gambler's Spirit") : 'Not enough cash'; return '';
     case 'truce': { const r = s.roster.find((x) => x.name === ev.rival); if (k === 0) { if (r) { r.grudge = false; r.persona = 'clean'; } return 'Truce'; } s.challenge = { name: ev.rival, stake: 300 }; return `Bounty on ${ev.rival}`; }
     default:
       if (k === 0) { if (!pay(250)) return 'Not enough cash'; p.driver.rc = Math.min(10, p.driver.rc + 1); return 'Racecraft +1'; }

@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-082831';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-082831';
-import { STEP } from './lib/courses.js?v=20261205-082831';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-082831';
-import { IsoView } from './lib/view.js?v=20261205-082831';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-082831';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-082831';
+import { setSeed, rng } from './lib/rng.js?v=20261205-082915';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-082915';
+import { STEP } from './lib/courses.js?v=20261205-082915';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-082915';
+import { IsoView } from './lib/view.js?v=20261205-082915';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-082915';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-082915';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-082831';
-import * as G from './game/profile.js?v=20261205-082831';
-import * as S from './game/saves.js?v=20261205-082831';
-import * as SN from './game/season.js?v=20261205-082831';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-082831';
-import { createAudio } from './game/audio.js?v=20261205-082831';
+import { createFx } from './game/fx.js?v=20261205-082915';
+import * as G from './game/profile.js?v=20261205-082915';
+import * as S from './game/saves.js?v=20261205-082915';
+import * as SN from './game/season.js?v=20261205-082915';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-082915';
+import { createAudio } from './game/audio.js?v=20261205-082915';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -339,7 +339,7 @@ function ambienceFor() {
 // Drifting particles in the air: snow, desert dust, falling leaves in the woods, blossom by the lake
 const ambientFor = (st) => (path.autumn || st === 'forest' ? 'leaves' : { snow: 'snow', desert: 'dust', lake: 'petals' }[st] || null);
 // The race commentary ticker: one line at a time, a few seconds each.
-const CALLERS = ['MC REN', 'DJ AKI'];
+const CALLERS = ['MC REN', 'DJ AKI', 'VOX MIO'];
 let tickerTimer = 0, lastCall = -99;
 function say(text, force = false) {
   if (!race || (!force && race.clock - lastCall < 4)) return;
