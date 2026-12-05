@@ -73,6 +73,27 @@ include cursed ones (Glass Cannon, Hothead, Hungry Tires, All-In: big upside, re
 pair up. After your first title, **Heat** levels 1–5 make seasons harder for more Fame and cash.
 **Highlights:** after a race, replay your best moment in slow motion, and share a result card.
 
+**Cars and customization.** Nine cars: Hot hatch (start), Family sedan, Street cab, Sports
+sedan, Rally SUV, Race car, Prototype, Formula (open-wheel, racing kit). Paint (plus unlocked
+nemesis paints) in four finishes (gloss, metallic, pearl, matte), tinted windows, carbon hood and
+roof, spoiler (wing or ducktail, painted to match), underglow, boost-flame colour, race number
+(doors and roof, on the nose of open-wheelers) and liveries projected only onto painted body
+panels. **Setup** (free): gearing short/balanced/long (acceleration and hills vs top speed) and
+suspension soft/road/stiff (wet, ice and sand vs dry tarmac); rivals set up for the road too.
+The garage shows the car on a lit turntable you can spin.
+
+**Cast.** 26 rival names and 10 nemeses (Kaito, Reina, Ryuji, Mika, Takeshi, Yuna, Haruki, Akane,
+Jin, Luna), each with a fixed gender and, for nemeses, a signature look.
+
+**Atmosphere.** Fog weather (and a Mountain Mist twist), snowfall on the snow pass, dust in the
+canyon, surface-coloured drift spray, autumn mountain passes, mountainside terrain, grandstands
+and pit tents at every start with a checkered line, lake lilies and campsites, beach umbrellas,
+desert ruins. Body roll, weight transfer and road bounce on every car. Five songs (title, two
+race themes, night, duel), synthesized tire screech, pass whoosh and crowd cheers.
+
+**Feedback.** Running lap timer, track records per course and length, podium with portraits,
+confetti, cash count-up, speed vignette, worn-tire warning, quick duels from the garage, 20 medals.
+
 **Older season notes.** From the garage, *Start a season*: five rounds against the
 same nine rivals, led by a **nemesis** (a named ace with a title, a signature skill, a magenta
 cut-in and lines when they pass you or you pass them). Before each round you pick one of two
