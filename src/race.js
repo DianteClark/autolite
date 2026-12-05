@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-145340';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-145340';
-import { STEP } from './lib/courses.js?v=20261205-145340';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-145340';
-import { IsoView } from './lib/view.js?v=20261205-145340';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-145340';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-145340';
+import { setSeed, rng } from './lib/rng.js?v=20261205-150106';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-150106';
+import { STEP } from './lib/courses.js?v=20261205-150106';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-150106';
+import { IsoView } from './lib/view.js?v=20261205-150106';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-150106';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-150106';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-145340';
-import * as G from './game/profile.js?v=20261205-145340';
-import * as S from './game/saves.js?v=20261205-145340';
-import * as SN from './game/season.js?v=20261205-145340';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-145340';
-import { createAudio } from './game/audio.js?v=20261205-145340';
+import { createFx } from './game/fx.js?v=20261205-150106';
+import * as G from './game/profile.js?v=20261205-150106';
+import * as S from './game/saves.js?v=20261205-150106';
+import * as SN from './game/season.js?v=20261205-150106';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-150106';
+import { createAudio } from './game/audio.js?v=20261205-150106';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -61,8 +61,8 @@ const fx = createFx(scene);
 // Weather: lighting and sky. Rain also slows everyone in the simulation; night brings headlights.
 const WEATHER = {
   clear: { sky: 0x9cc9e8, hemi: [0xffffff, 0x5a8a50, 1.6], sun: [0xffffff, 2.0] },
-  rain: { sky: 0x7f8c9b, hemi: [0xc8d4e4, 0x4a6a50, 1.15], sun: [0xc8d4ff, 0.8] },
-  night: { sky: 0x0d1428, hemi: [0x5a6cc0, 0x141a2a, 0.95], sun: [0x7088ff, 0.38] },
+  rain: { sky: 0x7f8c9b, hemi: [0xc8d4e4, 0x4a6a50, 1.25], sun: [0xc8d4ff, 0.85] },
+  night: { sky: 0x101a34, hemi: [0x6a7cd0, 0x222c44, 1.3], sun: [0x8098ff, 0.55] }, // moonlit, not murky
   fog: { sky: 0xb8c2cc, hemi: [0xe6ecf2, 0x6a7a70, 1.35], sun: [0xffffff, 0.7], fog: [0xc4ccd4, 1470, 1545] },
   dusk: { sky: 0xf09a68, hemi: [0xffd2ac, 0x6a5048, 1.4], sun: [0xffa050, 2.0] },
 };
@@ -73,8 +73,15 @@ function applyWeather(w) {
   scene.fog = s.fog ? new THREE.Fog(s.fog[0], s.fog[1], s.fog[2]) : null;
   sun.color.set(s.sun[0]); sun.intensity = s.sun[1];
   app.dataset.weather = w;
-  lamps.visible = w === 'night' || w === 'dusk';
+  lamps.visible = w === 'night' || w === 'dusk' || w === 'rain'; // street lamps come on in the rain too
+  // wet road: each lamp throws a long shimmering streak toward the camera
+  const wet = w === 'rain' || w === 'night', yaw = Math.atan2(view.dir.x, view.dir.z);
+  for (const r of lampReflections) { r.visible = wet; r.rotation.y = yaw; }
+  lampReflMat.opacity = w === 'rain' ? 0.75 : 0.3;
 }
+const lampReflections = [];
+const lampReflMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd08a, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+const lampReflGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 // Street lamp glows (the lamp posts come with the course): a bright head and a pool on the road.
 const lamps = new THREE.Group(); scene.add(lamps);
 const lampHeadMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd890, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -82,12 +89,16 @@ const lampPoolMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xf
 const lampPoolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const tunnelLights = new THREE.Group(); scene.add(tunnelLights);
 function buildLamps() {
-  lamps.clear(); tunnelLights.clear();
+  lamps.clear(); tunnelLights.clear(); lampReflections.length = 0;
   for (const l of path.lamps || []) {
     const grp = l.tunnel ? tunnelLights : lamps;
     const head = new THREE.Sprite(lampHeadMat); head.position.set(l.x, path.y + l.y, l.z); head.scale.setScalar(l.tunnel ? 1.1 : 1.6); grp.add(head);
     const ry = l.tunnel ? l.y - 2.25 : world.heightAt(l.x, l.z) + 0.12;
     const pool = new THREE.Mesh(lampPoolGeo, lampPoolMat); pool.position.set(l.x, path.y + ry, l.z); pool.scale.setScalar(l.tunnel ? 4 : 7); pool.renderOrder = 1; grp.add(pool);
+    if (!l.tunnel) { // a streak on the wet road, stretched toward the camera (turned in applyWeather)
+      const rf = new THREE.Group(), m = new THREE.Mesh(lampReflGeo, lampReflMat); m.scale.set(1.6, 1, 11); m.position.z = 5.5; rf.add(m);
+      rf.position.set(l.x, path.y + ry + 0.02, l.z); m.renderOrder = 1; rf.visible = false; grp.add(rf); lampReflections.push(rf);
+    }
   }
 }
 applyWeather('clear');
