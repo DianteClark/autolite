@@ -13,7 +13,7 @@
     overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   /* The game is a portrait phone screen. On anything wider it sits in a phone-sized column. */
   #app { position: relative; width: min(100vw, 480px); height: 100dvh; margin: 0 auto; overflow: hidden; background: #16171F; }
-  #app canvas { display: block; position: absolute; inset: 0; }
+  #app > canvas.world { display: block; position: absolute; inset: 0; }
   button { touch-action: manipulation; }
   #rotate { display: none; position: absolute; inset: 0; z-index: 50; background: #16171F; align-items: center; justify-content: center;
     flex-direction: column; gap: 12px; font-weight: 800; font-size: 18px; text-align: center; padding: 24px; }
@@ -33,10 +33,10 @@
   #lap { font-size: 13px; font-weight: 700; color: #A3A7B7; }
   .track { height: 6px; background: #343745; border-radius: 3px; overflow: hidden; }
   #progress { height: 100%; width: 0; background: #5ED3E0; }
-  .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 11px; color: #A3A7B7; }
+  .bars { font-size: 11px; color: #A3A7B7; }
   .bars div > span { display: flex; justify-content: space-between; margin-bottom: 3px; }
   .bars .track { height: 6px; }
-  #fuelbar { height: 100%; background: #F5C542; } #dmgbar { height: 100%; width: 0; background: #E5484D; }
+  #dmgbar { height: 100%; width: 0; background: #E5484D; }
   #cam { height: 44px; min-width: 84px; padding: 0 12px; border-radius: 8px; border: 2px solid #5ED3E0; background: #23252F;
     color: #5ED3E0; font-weight: 800; font-size: 14px; }
 
@@ -69,6 +69,28 @@
   .sheet select { height: 44px; border-radius: 8px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-size: 16px; }
   .sheet .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .go { height: 56px; border-radius: 8px; border: 0; background: #F5C542; color: #16171F; font-size: 18px; font-weight: 800; }
+  #garage { top: calc(12px + env(safe-area-inset-top)); overflow-y: auto; gap: 10px; }
+  .ghead { display: flex; justify-content: space-between; align-items: center; }
+  .cash { font-size: 26px; font-weight: 900; color: #7FD46A; }
+  .muted { color: #A3A7B7; } .small { font-size: 12px; }
+  #preview { width: 150px; height: 102px; }
+  .carline h1 { font-size: 20px; } .carline p { font-size: 13px; margin-top: 2px; }
+  .dmgline { display: flex; gap: 10px; align-items: center; } .grow { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  .dmg { height: 100%; background: #E5484D; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #23252F; padding: 4px; border-radius: 8px; }
+  .tabs button { height: 40px; border: 0; border-radius: 6px; background: transparent; color: #A3A7B7; font-weight: 700; font-size: 14px; }
+  .tabs button.on { background: #343745; color: #F2F2F5; }
+  .rows { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 10px; background: #23252F; border-radius: 8px; padding: 10px; }
+  .row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .row .name { font-weight: 800; font-size: 14px; display: flex; justify-content: space-between; }
+  .row .what { font-size: 11px; color: #A3A7B7; }
+  .pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; }
+  .pips i { height: 6px; border-radius: 1px; background: #343745; } .pips i.f { background: #5ED3E0; } .pips i.b { background: #8FB8FF; }
+  .buy { min-width: 84px; height: 44px; border-radius: 8px; border: 0; background: #F5C542; color: #16171F; font-weight: 800; font-size: 14px; }
+  .buy.off { background: #343745; color: #A3A7B7; }
+  .stats3 { display: flex; gap: 10px; font-size: 12px; color: #A3A7B7; }
+  .link { background: none; border: 0; color: #A3A7B7; text-decoration: underline; font-size: 12px; padding: 0; }
   .go.alt { background: #23252F; color: #F2F2F5; border: 2px solid #343745; }
   #result-cash { font-size: 20px; font-weight: 800; color: #7FD46A; }
   #result-list { margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow: auto; font-size: 15px; }
@@ -92,7 +114,6 @@
   </div>
   <div class="track"><div id="progress"></div></div>
   <div class="bars">
-    <div><span>FUEL <b id="fuelv"></b></span><div class="track"><div id="fuelbar"></div></div></div>
     <div><span>DAMAGE <b id="dmgv"></b></span><div class="track"><div id="dmgbar"></div></div></div>
   </div>
 </div>
@@ -108,9 +129,24 @@
 <div id="count" class="hidden"></div>
 <div id="loading" class="hidden">Building the course…</div>
 
-<div id="menu" class="sheet panel">
-  <h1>Autolite</h1>
-  <p>Your car drives itself. When you're stuck behind someone, tap <b>Overtake</b> to go for it — the odds depend on both drivers, the cars, the road and how much room there is.</p>
+<div id="garage" class="sheet panel">
+  <div class="ghead">
+    <div><div id="g-cash" class="cash"></div><div id="g-record" class="muted"></div></div>
+    <canvas id="preview" width="220" height="150" aria-label="Your car"></canvas>
+  </div>
+  <div class="carline">
+    <div><h1 id="g-car"></h1><p id="g-blurb"></p></div>
+  </div>
+  <div class="dmgline">
+    <div class="grow"><span class="muted small">DAMAGE <b id="g-dmg"></b></span><div class="track"><div id="g-dmgbar" class="dmg"></div></div></div>
+    <button id="g-repair" class="buy" type="button"></button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="car" class="on">Car</button>
+    <button type="button" role="tab" data-tab="driver">Driver</button>
+    <button type="button" role="tab" data-tab="cars">Showroom</button>
+  </div>
+  <div id="g-rows" class="rows"></div>
   <div class="grid">
     <label>Course
       <select id="course"><option value="mountain">Mountain pass</option><option value="lake">Lake loop</option><option value="island">Island coast</option><option value="seaside">Seaside highway</option><option value="circuit">Race circuit</option></select>
@@ -118,13 +154,9 @@
     <label>Length
       <select id="size"><option value="s">Short (3 laps)</option><option value="m" selected>Medium (2 laps)</option><option value="l">Long (1 lap)</option><option value="xl">Epic (1 lap)</option></select>
     </label>
-    <label>Class
-      <select id="class"><option value="sport" selected>Sport</option><option value="street">Street</option><option value="open">Open-wheel</option><option value="toy">Toy</option><option value="wild">Wildcard</option></select>
-    </label>
-    <label>&nbsp;<button id="start" class="go" type="button">Race</button></label>
   </div>
-  <p style="font-size:12px">Your driver and car: <span id="you"></span></p>
-  <p id="build" style="font-size:11px"></p>
+  <button id="start" class="go" type="button">Race</button>
+  <p class="small muted"><span id="build"></span> · <button id="g-reset" class="link" type="button">Start over</button></p>
 </div>
 
 <div id="results" class="sheet panel hidden">
@@ -132,12 +164,12 @@
   <div id="result-cash"></div>
   <ol id="result-list"></ol>
   <div class="grid">
-    <button id="setup" class="go alt" type="button">Change setup</button>
+    <button id="setup" class="go alt" type="button">Garage</button>
     <button id="again" class="go" type="button">Race again</button>
   </div>
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-005549"></script>
+<script type="module" src="src/race.js?v=20261205-013348"></script>
 </body>
 </html>

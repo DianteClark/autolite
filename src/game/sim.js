@@ -1,9 +1,9 @@
 // Race simulation: no rendering, no DOM. Cars follow the road's centreline at a distance `d`
 // (metres) on lap `lap`, and sit `lat` metres to the side of it. Everything the player sees is
 // drawn from this state, and tools/sim-test.mjs runs it headless.
-import { rng } from '../lib/rng.js?v=20261205-005549';
-import { CAR_W } from '../lib/models.js?v=20261205-005549';
-import { STEP } from '../lib/courses.js?v=20261205-005549';
+import { rng } from '../lib/rng.js?v=20261205-013348';
+import { CAR_W } from '../lib/models.js?v=20261205-013348';
+import { STEP } from '../lib/courses.js?v=20261205-013348';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -37,7 +37,7 @@ export function createRace({ path, laps, entrants }) {
     clock: 0, laps, finishOrder: [], events: [],
     racers: entrants.map((e) => ({
       ...e, d: 0, lap: -1, lane: 0, lat: 0, target: 0, v: 0,
-      damage: 0, fuel: 100, nitro: e.isPlayer ? 2 : 1, nitroT: 0, risk: e.isPlayer ? 1 : 0, riskOn: false,
+      damage: e.damage || 0, nitro: e.isPlayer ? 2 : 1, nitroT: 0, risk: e.isPlayer ? 1 : 0, riskOn: false,
       pass: null, defensive: new Map(), heldT: 0, lastTry: -10, finished: false, dnf: false, place: 0,
     })),
   };
@@ -48,7 +48,7 @@ export function createRace({ path, laps, entrants }) {
   });
 
   // ---- speeds (m/s) from stats ----
-  const topSpeed = (r) => (11 + r.eng * 0.9) * (r.nitroT > 0 ? 1.3 : 1) * (r.fuel <= 0 ? 0.5 : 1) * (1 - r.damage / 400);
+  const topSpeed = (r) => (11 + r.eng * 0.9) * (r.nitroT > 0 ? 1.3 : 1) * (1 - r.damage / 400);
   const cornerGrip = (r) => 4.5 + r.grip * 0.6 + r.ctl * 0.3; // lateral m/s²
   function targetSpeed(r) {
     let v = topSpeed(r);
@@ -144,7 +144,6 @@ export function createRace({ path, laps, entrants }) {
         if (!r.isPlayer && r.nitro > 0 && isStraight(r.d) && r.place > 3 && rng() < dt * 0.05) useNitro(r);
         const acc = vt > r.v ? 4 + r.eng * 0.35 : -14;
         r.v = Math.max(0, r.v + Math.sign(vt - r.v) * Math.min(Math.abs(vt - r.v), acc > 0 ? acc * dt : -acc * dt));
-        r.fuel = Math.max(0, r.fuel - r.v * dt / (laps * L) * (45 + (10 - r.eng) * 2)); // a race uses about half a tank
       }
       r.nitroT -= dt;
       r.d += r.v * dt;

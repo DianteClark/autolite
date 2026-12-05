@@ -2,12 +2,13 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screen: HUD, buttons, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-005549';
-import { CAR_W, CLASSES, loadCar } from './lib/models.js?v=20261205-005549';
-import { STEP } from './lib/courses.js?v=20261205-005549';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-005549';
-import { IsoView } from './lib/view.js?v=20261205-005549';
-import { createRace, RETRY_TIME } from './game/sim.js?v=20261205-005549';
+import { setSeed, rng } from './lib/rng.js?v=20261205-013348';
+import { CAR_W, CLASSES, loadCar } from './lib/models.js?v=20261205-013348';
+import { STEP } from './lib/courses.js?v=20261205-013348';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-013348';
+import { IsoView } from './lib/view.js?v=20261205-013348';
+import { createRace, RETRY_TIME } from './game/sim.js?v=20261205-013348';
+import * as G from './game/profile.js?v=20261205-013348';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -17,9 +18,8 @@ let seed = Number(params.get('seed')) || (Date.now() % 100000);
 
 const FIELD = 10; // racers including the player
 const LAPS = { s: 3, m: 2, l: 1, xl: 1 };
-const PRIZE = [300, 220, 160, 120, 90, 70, 50, 40, 30, 20];
 const NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral'];
-const PLAYER = { name: 'You', rc: 6, ctl: 6, nrv: 5, eng: 6, grip: 6, arm: 5 };
+let profile = G.loadProfile();
 
 // ---------- scene ----------
 const app = $('app');
@@ -29,6 +29,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(appW(), appH());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.domElement.className = 'world';
 app.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9cc9e8);
@@ -74,18 +75,17 @@ async function buildCourse(type, size) {
 // ---------- field ----------
 let race = null, player = null;
 const looks = new Map(); // racer -> { mesh, flame, fade }
-const statRoll = () => 3 + Math.floor(rng() * 5);
-async function buildField(cls) {
+async function buildField() {
   for (const l of looks.values()) scene.remove(l.mesh);
   looks.clear();
-  const pool = CLASSES[cls];
+  const pool = CLASSES.sport;
   const names = [...NAMES].sort(() => rng() - 0.5);
+  const [lo, hi] = G.rivalRange(profile);
+  const roll = () => lo + Math.floor(rng() * (hi - lo + 1));
   const entrants = [];
   for (let k = 0; k < FIELD; k++) {
-    const isPlayer = k === FIELD - 4; // start near the back so there is work to do
-    const model = isPlayer ? pool[0] : pool[Math.floor(rng() * pool.length)];
-    entrants.push(isPlayer ? { ...PLAYER, isPlayer, model }
-      : { name: names[k], isPlayer, model, rc: statRoll(), ctl: statRoll(), nrv: statRoll(), eng: statRoll(), grip: statRoll(), arm: statRoll() });
+    if (k === FIELD - 4) { entrants.push(G.playerEntrant(profile)); continue; } // start near the back
+    entrants.push({ name: names[k], isPlayer: false, model: pool[Math.floor(rng() * pool.length)], rc: roll(), ctl: roll(), nrv: roll(), eng: roll(), grip: roll(), arm: roll() });
   }
   const r = createRace({ path, laps, entrants });
   for (const racer of r.racers) {
@@ -195,7 +195,6 @@ function hud(dt) {
   setText('lap', `Lap ${Math.min(laps, Math.max(1, player.lap + 1))}/${laps}`);
   setText('speed', `${Math.round(player.v * 3.6)} km/h`);
   setStyle('progress', 'width', `${Math.max(0, Math.min(100, ((player.lap + player.d / L) / laps) * 100)).toFixed(1)}%`);
-  setText('fuelv', `${Math.round(player.fuel)}%`); setStyle('fuelbar', 'width', `${Math.round(player.fuel)}%`);
   setText('dmgv', `${Math.round(player.damage)}%`); setStyle('dmgbar', 'width', `${Math.round(player.damage)}%`);
   // flash the position green or red when it changes
   if (lastPlace && player.place !== lastPlace && phase === 'race') {
@@ -264,14 +263,77 @@ function handleEvents() {
   race.events.length = 0;
 }
 
+// ---------- garage ----------
+let tab = 'car';
+const money = (n) => '$' + n.toLocaleString('en-US');
+const pips = (base, total) => `<span class="pips">${Array.from({ length: 10 }, (_, k) => `<i class="${k < base ? 'b' : k < total ? 'f' : ''}"></i>`).join('')}</span>`;
+function statRow(label, what, base, total, cost, action, key) {
+  const can = cost !== null && cost <= profile.cash;
+  return `<div class="row"><div class="info"><div class="name"><span>${label}</span><span>${total}</span></div>${pips(base, total)}<div class="what">${what}</div></div>
+    <button class="buy ${can ? '' : 'off'}" data-act="${action}" data-key="${key}" type="button">${cost === null ? 'Max' : '+1 · ' + money(cost)}</button></div>`;
+}
+function renderGarage() {
+  const p = profile, car = G.CARS[p.current], st = G.carStats(p), up = p.cars[p.current];
+  $('g-cash').textContent = money(p.cash);
+  $('g-record').textContent = `${p.races} races · ${p.wins} wins · ${p.podiums} podiums`;
+  $('g-car').textContent = car.label; $('g-blurb').textContent = car.blurb;
+  $('g-dmg').textContent = `${up.damage}%`; $('g-dmgbar').style.width = `${up.damage}%`;
+  const rc = G.repairCost(p);
+  $('g-repair').textContent = rc ? `Repair · ${money(rc)}` : 'No damage';
+  $('g-repair').classList.toggle('off', !rc || rc > p.cash);
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  let html = '';
+  if (tab === 'car') { // car base stat shown in blue, upgrades in cyan
+    html = '<p class="small muted">Blue is the car as built, cyan is your upgrades.</p>' + G.CAR_PARTS.map((part) => statRow(part.label, part.what, car[part.key], st[part.key], G.upgradeCost(p, part.key), 'upgrade', part.key)).join('');
+  } else if (tab === 'driver') {
+    html = G.DRIVER_SKILLS.map((sk) => statRow(sk.label, sk.what, 0, p.driver[sk.key], G.trainCost(p, sk.key), 'train', sk.key)).join('');
+  } else {
+    html = Object.entries(G.CARS).map(([id, c]) => {
+      const owned = !!p.cars[id], here = p.current === id, s2 = G.carStats(p, id);
+      const btn = here ? '<button class="buy off" type="button">Driving</button>'
+        : owned ? `<button class="buy" data-act="select" data-key="${id}" type="button">Drive</button>`
+        : `<button class="buy ${c.price <= p.cash ? '' : 'off'}" data-act="buy" data-key="${id}" type="button">${money(c.price)}</button>`;
+      return `<div class="row"><div class="info"><div class="name"><span>${c.label}</span></div><div class="stats3"><span>Engine ${s2.eng}</span><span>Tires ${s2.grip}</span><span>Armour ${s2.arm}</span></div><div class="what">${c.blurb}</div></div>${btn}</div>`;
+    }).join('');
+  }
+  $('g-rows').innerHTML = html;
+  showPreview(p.current);
+}
+$('g-rows').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const { act, key } = b.dataset;
+  const done = act === 'upgrade' ? G.upgrade(profile, key) : act === 'train' ? G.train(profile, key)
+    : act === 'buy' ? G.buyCar(profile, key) : act === 'select' ? G.selectCar(profile, key) : false;
+  if (!done && act !== 'select') toast('Not enough cash', 'bad');
+  renderGarage();
+});
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; renderGarage(); }));
+$('g-repair').addEventListener('click', () => { if (G.repair(profile)) renderGarage(); else if (G.repairCost(profile)) toast('Not enough cash', 'bad'); });
+$('g-reset').addEventListener('click', () => { if (confirm('Start over? Your cash, cars and upgrades will be reset.')) { profile = G.resetProfile(); renderGarage(); } });
+
+// A small turntable showing the current car.
+const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(30, 150 / 102, 0.1, 50), mesh: null, id: null };
+pv.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.renderer.setSize(150, 102, false);
+pv.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
+const pvSun = new THREE.DirectionalLight(0xffffff, 1.6); pvSun.position.set(3, 5, 4); pv.scene.add(pvSun);
+pv.camera.position.set(0, 2.2, 5.2); pv.camera.lookAt(0, 0.4, 0);
+async function showPreview(id) {
+  if (pv.id === id) return;
+  pv.id = id;
+  const m = await loadCar(G.CARS[id].kit, id);
+  if (pv.mesh) pv.scene.remove(pv.mesh);
+  pv.mesh = new THREE.Mesh(m.geo, m.mat); pv.mesh.scale.setScalar(1.6 / m.width);
+  pv.scene.add(pv.mesh);
+}
+
 // ---------- flow ----------
 let phase = 'menu', countdown = -2;
 async function newRace() {
   phase = 'loading';
-  setClass('menu', 'hidden', true); setClass('results', 'hidden', true); setClass('loading', 'hidden', false);
+  setClass('garage', 'hidden', true); setClass('results', 'hidden', true); setClass('loading', 'hidden', false);
   setSeed(seed++);
   await buildCourse($('course').value, $('size').value);
-  await buildField($('class').value);
+  await buildField();
   moment = null; lastPlace = 0;
   race.racers.forEach(placeCar);
   setCam('follow');
@@ -286,8 +348,9 @@ function endRace() {
   if (phase === 'done') return;
   phase = 'done';
   const rows = race.standings(), pi = rows.indexOf(player);
+  const prize = G.recordRace(profile, pi + 1, player.damage, player.dnf);
   $('result-title').textContent = player.dnf ? 'Wrecked!' : pi === 0 ? 'You win!' : `You finished P${pi + 1}`;
-  $('result-cash').textContent = player.dnf ? 'No prize money' : `+$${PRIZE[pi] || 0}`;
+  $('result-cash').textContent = player.dnf ? 'No prize money · the car needs repairs' : `+$${prize}${player.damage >= 1 ? ` · ${Math.round(player.damage)}% damage to repair` : ''}`;
   $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span>${r.name}${r.dnf ? ' · out' : ''}</li>`).join('');
   setClass('results', 'hidden', false); setClass('controls', 'hidden', true);
   targetRing.visible = false; setClass('tag', 'hidden', true);
@@ -295,7 +358,12 @@ function endRace() {
 }
 $('start').addEventListener('click', newRace);
 $('again').addEventListener('click', newRace);
-$('setup').addEventListener('click', () => { setClass('results', 'hidden', true); setClass('hud', 'hidden', true); setClass('menu', 'hidden', false); phase = 'menu'; measure(); });
+$('setup').addEventListener('click', openGarage);
+function openGarage() {
+  setClass('results', 'hidden', true); setClass('hud', 'hidden', true); setClass('controls', 'hidden', true);
+  playerRing.visible = false; phase = 'menu';
+  renderGarage(); setClass('garage', 'hidden', false); measure();
+}
 
 function measure() {
   const top = app.getBoundingClientRect().top;
@@ -325,10 +393,11 @@ function loop(now) {
     updateCamera(dt);
   } else view.update(dt);
   renderer.render(scene, view.camera);
+  if (phase === 'menu' && pv.mesh) { pv.mesh.rotation.y += dt * 0.8; pv.renderer.render(pv.scene, pv.camera); }
   requestAnimationFrame(loop);
 }
 $('build').textContent = 'Build ' + BUILD;
-$('you').textContent = `Racecraft ${PLAYER.rc} · Control ${PLAYER.ctl} · Nerve ${PLAYER.nrv} · Engine ${PLAYER.eng} · Grip ${PLAYER.grip} · Armour ${PLAYER.arm}`;
+renderGarage();
 measure();
 // a course behind the menu, so the first screen is not empty
 setSeed(seed);
