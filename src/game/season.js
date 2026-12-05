@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-075222';
-import { SKILLS } from './sim.js?v=20261205-075222';
+import { rng } from '../lib/rng.js?v=20261205-075408';
+import { SKILLS } from './sim.js?v=20261205-075408';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -29,6 +29,8 @@ export const NEMESES = [
   { name: 'Akane', title: 'Queen of the Rain', skill: 'wall', line: 'When the road gets wet, the weak fall away.', paint: '#e5484d' },
   { name: 'Jin', title: 'The Quiet Storm', skill: 'inside_line', line: '...', paint: '#3b82f6' },
   { name: 'Luna', title: 'Moonlight Drifter', skill: 'drift_king', line: 'Sideways is the only way I know.', paint: '#f2f2f5' },
+  { name: 'Kenji', title: 'The Old Fox', skill: 'late_brake', line: 'I was winning on this road before you were born.', paint: '#7fd46a' },
+  { name: 'Sora', title: 'Sky Piercer', skill: 'slip_master', line: 'Your slipstream is my runway.', paint: '#f5c542' },
 ];
 export const RIVAL_NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral',
   'Hana', 'Rin', 'Emi', 'Ivy', 'Sasha', 'Daichi', 'Haru', 'Dex', 'Rocco', 'Vince', 'Kenta', 'Marco',

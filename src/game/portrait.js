@@ -16,7 +16,7 @@ export const HAIR_STYLES = ['spiky', 'swept', 'bob', 'long', 'pony', 'short', 'm
 export const GENDER = {
   Reina: 'f', Mika: 'f', Yuna: 'f', Violet: 'f', Kiwi: 'f', Nova: 'f', Juno: 'f', Coral: 'f', Lumen: 'f',
   Kaito: 'm', Ryuji: 'm', Takeshi: 'm', Brick: 'm', Ghost: 'm', Rook: 'm', Blaze: 'm', Moss: 'm', Pike: 'm', Zed: 'm', Ash: 'm',
-  Akane: 'f', Luna: 'f', Hana: 'f', Rin: 'f', Emi: 'f', Ivy: 'f', Sasha: 'f', Haruki: 'm', Jin: 'm', Daichi: 'm', Haru: 'm', Dex: 'm', Rocco: 'm', Vince: 'm', Kenta: 'm', Marco: 'm',
+  Akane: 'f', Luna: 'f', Sora: 'f', Kenji: 'm', Hana: 'f', Rin: 'f', Emi: 'f', Ivy: 'f', Sasha: 'f', Haruki: 'm', Jin: 'm', Daichi: 'm', Haru: 'm', Dex: 'm', Rocco: 'm', Vince: 'm', Kenta: 'm', Marco: 'm',
   Aya: 'f', Mei: 'f', Yuki: 'f', Nadia: 'f', Tess: 'f', Zara: 'f', Kiko: 'f', Riku: 'm', Shin: 'm', Leon: 'm', Taro: 'm', Gus: 'm', Bo: 'm', Tomo: 'm',
 };
 const HAIR_F = ['long', 'bob', 'pony', 'buns', 'long', 'pony'], HAIR_M = ['spiky', 'short', 'mohawk', 'swept', 'spiky', 'short'];
@@ -32,6 +32,8 @@ const SIGNATURE = {
   Haruki: { hair: '#2b2f3d', hairStyle: 'swept', eyes: '#b8432f', extra: 'shades', brows: 'fierce', mouth: 'smirk', jacket: '#2a2c35' },
   Akane: { hair: '#c23b4f', hairStyle: 'long', eyes: '#b8432f', extra: 'none', brows: 'fierce', mouth: 'line', jacket: '#e5484d' },
   Jin: { hair: '#4a6fd6', hairStyle: 'short', eyes: '#2a2c35', extra: 'glasses', brows: 'calm', mouth: 'line', jacket: '#3b82f6' },
+  Kenji: { hair: '#b8bcc6', hairStyle: 'swept', eyes: '#5a3a22', extra: 'scar', brows: 'calm', mouth: 'smirk', jacket: '#3f7a3a' },
+  Sora: { hair: '#2b2f3d', hairStyle: 'pony', eyes: '#d09a2a', extra: 'headband', brows: 'raised', mouth: 'grin', jacket: '#f5c542' },
   Luna: { hair: '#f0e6d2', hairStyle: 'bob', eyes: '#7a4fd0', extra: 'earring', brows: 'raised', mouth: 'smirk', jacket: '#8b5cf6' },
 };
 export const EXTRAS = ['none', 'headband', 'glasses', 'scar', 'earring', 'shades', 'bandage'];
