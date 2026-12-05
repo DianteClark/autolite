@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-070520';
-import { SKILLS } from './sim.js?v=20261205-070520';
+import { rng } from '../lib/rng.js?v=20261205-070555';
+import { SKILLS } from './sim.js?v=20261205-070555';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -86,6 +86,7 @@ export const TWISTS = {
   storm: { label: 'Storm Front', what: 'Starts dry; the rain comes on the final lap. Double points.' },
   midnight: { label: 'Midnight Run', what: 'Night race under the street lamps. +50% prize.' },
   sunset: { label: 'Golden Hour', what: 'Racing into the sunset. +25% prize.' },
+  mist: { label: 'Mountain Mist', what: 'Thick fog: passes are harder for everyone. +30% prize.' },
 };
 const COURSES = ['mountain', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'];
 const pick = (a) => a[Math.floor(rng() * a.length)];
@@ -140,7 +141,7 @@ export function routeOffers(s, final = s.round === s.rounds - 1) {
   return [0, 1, 2].map((k) => {
     const twist = final && k === 0 ? 'grudge' : rng() < 0.25 ? 'none' : twists[k];
     const size = twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm';
-    const weather = twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : twist === 'storm' ? 'clear' : rng() < 0.12 ? 'night' : rng() < 0.15 ? 'dusk' : rng() < 0.12 ? 'rain' : 'clear';
+    const weather = twist === 'mist' ? 'fog' : twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : twist === 'storm' ? 'clear' : rng() < 0.12 ? 'night' : rng() < 0.15 ? 'dusk' : rng() < 0.12 ? 'rain' : 'clear';
     return { course: courses[k], size, weather: courses[k] === 'city' && weather === 'clear' && rng() < 0.7 ? 'night' : weather, twist };
   });
 }
@@ -181,7 +182,7 @@ export function applyPerks(e, s) {
   if (s.borrowed && !e.skills.includes(s.borrowed)) e.skills = [...e.skills, s.borrowed];
   return e;
 }
-export const prizeMultiplier = (s, offer) => (1 + 0.4 * (s.perks.crowd || 0) + (syn(s, 'Showtime') ? 0.2 : 0)) * (1 + 0.15 * (s.heat || 0)) * (offer.twist === 'double' ? 2 : offer.twist === 'midnight' ? 1.5 : offer.twist === 'sunset' ? 1.25 : 1);
+export const prizeMultiplier = (s, offer) => (1 + 0.4 * (s.perks.crowd || 0) + (syn(s, 'Showtime') ? 0.2 : 0)) * (1 + 0.15 * (s.heat || 0)) * (offer.twist === 'double' ? 2 : offer.twist === 'midnight' ? 1.5 : offer.twist === 'sunset' ? 1.25 : offer.twist === 'mist' ? 1.3 : 1);
 
 // After a round. `order` is everyone's names in finishing order (wrecked last). Returns a
 // summary: points scored, championship position, whether you made the cut.

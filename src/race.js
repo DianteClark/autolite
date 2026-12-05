@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-070520';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-070520';
-import { STEP } from './lib/courses.js?v=20261205-070520';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-070520';
-import { IsoView } from './lib/view.js?v=20261205-070520';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-070520';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-070520';
+import { setSeed, rng } from './lib/rng.js?v=20261205-070555';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-070555';
+import { STEP } from './lib/courses.js?v=20261205-070555';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-070555';
+import { IsoView } from './lib/view.js?v=20261205-070555';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-070555';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-070555';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-070520';
-import * as G from './game/profile.js?v=20261205-070520';
-import * as S from './game/saves.js?v=20261205-070520';
-import * as SN from './game/season.js?v=20261205-070520';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-070520';
-import { createAudio } from './game/audio.js?v=20261205-070520';
+import { createFx } from './game/fx.js?v=20261205-070555';
+import * as G from './game/profile.js?v=20261205-070555';
+import * as S from './game/saves.js?v=20261205-070555';
+import * as SN from './game/season.js?v=20261205-070555';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-070555';
+import { createAudio } from './game/audio.js?v=20261205-070555';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -63,12 +63,14 @@ const WEATHER = {
   clear: { sky: 0x9cc9e8, hemi: [0xffffff, 0x5a8a50, 1.6], sun: [0xffffff, 2.0] },
   rain: { sky: 0x7f8c9b, hemi: [0xc8d4e4, 0x4a6a50, 1.15], sun: [0xc8d4ff, 0.8] },
   night: { sky: 0x0d1428, hemi: [0x5a6cc0, 0x141a2a, 0.95], sun: [0x7088ff, 0.38] },
+  fog: { sky: 0xb8c2cc, hemi: [0xe6ecf2, 0x6a7a70, 1.35], sun: [0xffffff, 0.7], fog: [0xc4ccd4, 1470, 1545] },
   dusk: { sky: 0xf09a68, hemi: [0xffd2ac, 0x6a5048, 1.4], sun: [0xffa050, 2.0] },
 };
 function applyWeather(w) {
   const s = WEATHER[w];
   scene.background = new THREE.Color(s.sky);
   hemi.color.set(s.hemi[0]); hemi.groundColor.set(s.hemi[1]); hemi.intensity = s.hemi[2];
+  scene.fog = s.fog ? new THREE.Fog(s.fog[0], s.fog[1], s.fog[2]) : null;
   sun.color.set(s.sun[0]); sun.intensity = s.sun[1];
   app.dataset.weather = w;
   lamps.visible = w === 'night' || w === 'dusk';
@@ -776,7 +778,7 @@ async function startAttract() {
   playerRing.visible = false; targetRing.visible = false; setClass('tag', 'hidden', true); setClass('speedlines', 'on', false);
   audio.engineOff();
   setSeed(seed++);
-  weather = pick(['clear', 'clear', 'night', 'rain', 'dusk']); applyWeather(weather);
+  weather = pick(['clear', 'clear', 'night', 'rain', 'dusk', 'fog']); applyWeather(weather);
   await buildCourse(pick(['mountain', 'lake', 'seaside', 'island', 'circuit', 'snow', 'desert', 'city']), 'm');
   await buildField(true);
   race.racers.forEach(placeCar);
@@ -804,7 +806,7 @@ async function newRace(route = null) {
   setClass('loading', 'hidden', false);
   setSeed(route && route.daily ? route.seed : seed++);
   const w = route ? route.weather : $('weather').value;
-  weather = w === 'random' ? pick(['clear', 'clear', 'rain', 'night', 'dusk']) : w;
+  weather = w === 'random' ? pick(['clear', 'clear', 'rain', 'night', 'dusk', 'fog']) : w;
   applyWeather(weather);
   courseType = route ? route.course : $('course').value; raceSize = route ? route.size : $('size').value;
   await buildCourse(courseType, raceSize);
@@ -834,7 +836,7 @@ async function newRace(route = null) {
   const pole = race.qualifying[0].time, fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   $('q-list').innerHTML = race.qualifying.map(({ racer, time }, k) => `<li class="${racer.isPlayer ? 'me' : ''} ${k === 0 ? 'pole' : ''}"><span>${k + 1}</span><b><i class="face-sm">${face(racer.name, 24)}</i>${racer.isPlayer ? racer.name + ' (you)' : racer.name}${racer.persona && !racer.isPlayer ? `<span class="persona">${SN.PERSONAS[racer.persona].label}</span>` : ''}</b><em>${k === 0 ? fmt(time) + ' · pole' : '+' + (time - pole).toFixed(2)}</em></li>`).join('');
   const reverse = offer && offer.twist === 'reverse';
-  $('q-sub').textContent = `${offer && offer.daily ? `Daily challenge · ${SN.TWISTS[offer.twist].label} · ` : offer ? `Round ${profile.season.round + 1}/${SN.ROUNDS} · ${SN.TWISTS[offer.twist].label} · ` : ''}${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + (weather === 'rain' ? 'rain' : 'night') : ''}. ${reverse ? 'Reverse grid: fastest at the back.' : 'Fastest lap starts at the front.'} You start P${player.grid}.${profile.records[recordKey()] ? ` Your record here: ${lapFmt(profile.records[recordKey()])}.` : ''}`;
+  $('q-sub').textContent = `${offer && offer.daily ? `Daily challenge · ${SN.TWISTS[offer.twist].label} · ` : offer ? `Round ${profile.season.round + 1}/${SN.ROUNDS} · ${SN.TWISTS[offer.twist].label} · ` : ''}${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + { rain: 'rain', night: 'night', dusk: 'sunset', fog: 'fog' }[weather] : ''}. ${reverse ? 'Reverse grid: fastest at the back.' : 'Fastest lap starts at the front.'} You start P${player.grid}.${profile.records[recordKey()] ? ` Your record here: ${lapFmt(profile.records[recordKey()])}.` : ''}`;
   phase = 'quali'; show('quali'); setClass('minimap', 'hidden', true);
   audio.play('confirm', { volume: 0.5 });
   // the nemesis introduces themselves
@@ -852,7 +854,7 @@ $('q-go').addEventListener('click', () => {
   $('count').innerHTML = 'ROLLING START<small>No passing until the last car crosses the line</small>';
   setClass('count', 'roll', true); setClass('count', 'hidden', false);
   audio.music(offer && offer.duel ? 'duel' : weather === 'night' || weather === 'dusk' ? 'night' : rng() < 0.5 ? 'race' : 'race2'); audio.engineOn();
-  if (weather !== 'clear') toast(weather === 'rain' ? 'Rain: less grip for everyone' : 'Night race', 'good');
+  if (weather !== 'clear') toast({ rain: 'Rain: less grip for everyone', night: 'Night race', dusk: 'Racing into the sunset', fog: 'Fog: hard to judge a pass (-5%)' }[weather], 'good');
 });
 function endRace() {
   if (phase === 'done') return;
@@ -990,7 +992,7 @@ function seasonResultHtml(rd) {
 function routeCard(o) {
   const t = SN.TWISTS[o.twist];
   return `<div class="card"><span class="tw">${t.label}</span><b>${COURSE_NAME[o.course]}</b>
-    <small>${{ s: 'Short · 3 laps', m: 'Medium · 2 laps', l: 'Long · 1 lap' }[o.size]} · ${{ clear: 'Clear', rain: 'Rain', night: 'Night', dusk: 'Sunset' }[o.weather]}</small><small>${t.what}</small></div>`;
+    <small>${{ s: 'Short · 3 laps', m: 'Medium · 2 laps', l: 'Long · 1 lap' }[o.size]} · ${{ clear: 'Clear', rain: 'Rain', night: 'Night', dusk: 'Sunset', fog: 'Fog' }[o.weather]}</small><small>${t.what}</small></div>`;
 }
 function nodeInfo(node) {
   const se = profile.season;

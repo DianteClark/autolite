@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-070520';
-import { CAR_W } from '../lib/models.js?v=20261205-070520';
-import { STEP } from '../lib/courses.js?v=20261205-070520';
+import { rng } from '../lib/rng.js?v=20261205-070555';
+import { CAR_W } from '../lib/models.js?v=20261205-070555';
+import { STEP } from '../lib/courses.js?v=20261205-070555';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -155,6 +155,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     if ((a.defensive.get(b) || 0) > race.clock) p -= 10;
     if (a.riskOn) p += 20 + stat(a, 'nrv') + a.riskBonus;
     if (wet) p -= 5;
+    if (race.weather === 'fog') p -= 5;
     p += f * a.otStraight + (1 - f) * a.otBend; // season boons
     if (has(a, 'late_brake') && f < 0.5) { p += 12; if (trigger) skillEvent(a, 'late_brake', b); }
     if (has(a, 'inside_line') && f < 0.5) { p += 5; if (trigger && roomAhead(a.d, ROOM_AHEAD) < SIDE / 2 + 0.02) skillEvent(a, 'inside_line', b); }
