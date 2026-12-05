@@ -37,7 +37,8 @@ const materials = new Map();
 const NATURE_FIX = { leafsGreen: new THREE.Color(0.25, 0.70, 0.42), leafsDark: new THREE.Color(0.13, 0.50, 0.36), grass: new THREE.Color(0.30, 0.74, 0.40),
   stone: new THREE.Color(0.70, 0.74, 0.76), stoneDark: new THREE.Color(0.50, 0.55, 0.60) };
 // Course variants of nature models: 'rock_tallA~sand' grows sand instead of grass, '~snow' a cap of snow
-const VARIANT = { sand: { grass: new THREE.Color(0.80, 0.55, 0.30) }, snow: { grass: new THREE.Color(0.92, 0.95, 1.0), leafsDark: new THREE.Color(0.10, 0.42, 0.32) } };
+const VARIANT = { sand: { grass: new THREE.Color(0.80, 0.55, 0.30) }, snow: { grass: new THREE.Color(0.92, 0.95, 1.0), leafsDark: new THREE.Color(0.10, 0.42, 0.32) },
+  frost: { leafsGreen: new THREE.Color(0.78, 0.88, 0.90), leafsDark: new THREE.Color(0.70, 0.82, 0.86) } }; // snow-laden pines
 // Load a GLB and flatten it into one geometry plus its kit's shared material.
 export async function loadModel(kit, fullName, mirror = false) {
   const key = kit + '/' + fullName + (mirror ? '#m' : '');

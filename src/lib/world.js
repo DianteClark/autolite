@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-082915';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-082915';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-082915';
+import { rng } from './rng.js?v=20261205-082937';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-082937';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-082937';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -22,7 +22,8 @@ async function addProps(props) {
   for (const p of props) { const k = p[0] + '/' + p[1]; if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(p); }
   for (const list of byKey.values()) {
     const [kit, name] = list[0], S = path.style;
-    const variant = kit === 'nature' && /^rock_/.test(name) && (S === 'desert' || S === 'snow') ? (S === 'desert' ? '~sand' : '~snow') : '';
+    const variant = kit === 'nature' && /^rock_/.test(name) && (S === 'desert' || S === 'snow') ? (S === 'desert' ? '~sand' : '~snow')
+      : S === 'snow' && /^tree_pine(TallB|RoundC)/.test(name) ? '~frost' : '';
     const m = instanced(await loadModel(kit, name + variant), list.length); m.name = kit + '/' + name;
     const vary = kit === 'nature' && /tree|bush|plant|grass/.test(name), tint = new THREE.Color();
     list.forEach(([, , x, z, r, s, y], i) => {
