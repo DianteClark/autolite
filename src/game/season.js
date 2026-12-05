@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-150438';
-import { SKILLS } from './sim.js?v=20261205-150438';
+import { rng } from '../lib/rng.js?v=20261205-152600';
+import { SKILLS } from './sim.js?v=20261205-152600';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -107,14 +107,61 @@ export const HEAT = [
   { label: 'Heat 5', what: 'Nemesis +1 more; every rival has a skill' },
 ];
 export const maxHeat = (p) => Math.min(5, p.titles || 0);
+
+// ---- driver classes: picked at the start of each season ----
+// Each gives a starting boon, a small stat lean for the season, and a pool of boons the draft favours.
+export const CLASSES = {
+  drifter: { label: 'Drifter', icon: '🌀', what: 'Starts with Late Apex. Drift +2 this season. Bend boons come up more.', start: 'apex', lean: { dft: 2 }, pool: ['apex', 'ghost', 'rubber', 'whisper'] },
+  slipstreamer: { label: 'Slipstreamer', icon: '💨', what: 'Starts with Full Throttle. Engine +1. Straight-line boons come up more.', start: 'straight', lean: { eng: 1 }, pool: ['straight', 'ignition', 'launch', 'hungry'] },
+  brawler: { label: 'Brawler', icon: '🥊', what: "Starts with Gambler's Spirit. Nerve +2. Risky boons come up more.", start: 'gambler', lean: { nrv: 2 }, pool: ['gambler', 'nerves', 'allin', 'hothead', 'glass'], unlock: { seasons: 1 } },
+  blocker: { label: 'Blocker', icon: '🛡', what: 'Starts with a Roll Cage. Block window +0.4 s. Defensive boons come up more.', start: 'cage', lean: { arm: 1 }, block: 0.4, pool: ['cage', 'pit', 'whisper', 'ghost'], unlock: { titles: 1 } },
+};
+export const classOpen = (p, id) => { const u = CLASSES[id].unlock; return !u || (p.seasons || 0) >= (u.seasons || 0) && (p.titles || 0) >= (u.titles || 0); };
+
+// ---- the unlock ladder: what each step of progress opens up ----
+export const LADDER = [
+  { need: { seasons: 1 }, what: 'Brawler class' },
+  { need: { titles: 1 }, what: 'Heat 1, the Blocker class and the Speedster' },
+  { need: { titles: 2 }, what: 'Heat 2 and the Formula' },
+  { need: { seasons: 5 }, what: 'Gold paint', paint: '#d4a017' },
+  { need: { titles: 3 }, what: 'Heat 3 and chrome paint', paint: '#c8ccd4' },
+  { need: { titles: 5 }, what: 'Heat 5: the full gauntlet' },
+];
+const met = (p, n) => (p.seasons || 0) >= (n.seasons || 0) && (p.titles || 0) >= (n.titles || 0);
+export function nextUnlock(p) { const u = LADDER.find((x) => !met(p, x.need)); return u ? { ...u, how: u.need.titles ? `Win ${u.need.titles} title${u.need.titles > 1 ? 's' : ''}` : `Finish ${u.need.seasons} season${u.need.seasons > 1 ? 's' : ''}` } : null; }
+// paints the ladder has unlocked
+export const ladderPaints = (p) => LADDER.filter((x) => x.paint && met(p, x.need)).map((x) => x.paint);
+export const CAR_UNLOCK = { speedster: { titles: 1 }, formula: { titles: 2 } };
+export const carOpen = (p, id) => !CAR_UNLOCK[id] || !!p.cars[id] || met(p, CAR_UNLOCK[id]);
+
+// ---- rival arcs: rivals remember you from season to season ----
+// p.rivals[name] = { met, beat (you beat them), lost (they beat you), last }
+export function carryRivals(p, s) {
+  const book = p.rivals = p.rivals || {};
+  for (const r of s.roster) {
+    if (r.nemesis) continue;
+    const m = s.memory[r.name] || {}, e = book[r.name] || (book[r.name] = { met: 0, beat: 0, lost: 0 });
+    e.met++; e.beat += (m.iBeat || 0) + (m.iPassed || 0) > (m.beatMe || 0) + (m.passedMe || 0) ? 1 : 0; e.lost += (m.beatMe || 0) + (m.passedMe || 0) > (m.iBeat || 0) + (m.iPassed || 0) ? 1 : 0;
+    e.grudge = !!r.grudge; e.persona = r.persona; e.last = p.seasons;
+  }
+}
+// Who comes back: rivals you've met before; one who has a history with you may step up as the nemesis.
+function returningRivals(p) {
+  const book = p.rivals || {};
+  return Object.entries(book).filter(([, e]) => e.met >= 1).sort((a, b) => (b[1].beat + b[1].lost + (b[1].grudge ? 2 : 0)) - (a[1].beat + a[1].lost + (a[1].grudge ? 2 : 0))).map(([n, e]) => ({ name: n, ...e }));
+}
 export const cutFor = (s, round) => (round >= s.rounds - 1 ? 10 : Math.max(3, CUT[round] - ((s.heat || 0) >= 2 ? 1 : 0)));
-export const threatTimeFor = (s) => ((s && s.heat >= 3) ? 1.1 : 1.6);
-export function newSeason(p, range, heat = 0) {
+export const threatTimeFor = (s) => ((s && s.heat >= 3) ? 1.1 : 1.6) + (s && s.cls && CLASSES[s.cls] && CLASSES[s.cls].block || 0);
+export function newSeason(p, range, heat = 0, cls = null) {
   const [lo, hi] = range.map((x, k) => x + (heat >= 1 ? 0.5 : 0) + (k ? 0 : 0));
   const roll = (bonus = 0) => clampStat(lo + rng() * (hi - lo + 1) - 0.5 + bonus);
   const me = p.driver.name.toLowerCase();
-  const nem = pick(NEMESES.filter((x) => x.name.toLowerCase() !== me));
-  const names = shuffle(RIVAL_NAMES.filter((x) => x.toLowerCase() !== me)).slice(0, 8);
+  // a rival you have beaten three seasons running, or who has beaten you three times, steps up as the nemesis
+  const back = returningRivals(p).filter((r) => r.name.toLowerCase() !== me), riser = back.find((r) => r.beat >= 3 || r.lost >= 3);
+  const nem = riser && rng() < 0.6 ? { name: riser.name, title: riser.lost >= 3 ? 'The One Who Got Away' : 'The Rival', skill: pick(Object.keys(SKILLS)), line: riser.lost >= 3 ? 'You still can\'t touch me. Let\'s make it official.' : 'Three seasons you\'ve beaten me. Not this one.', paint: pick(PAINTS), riser: true }
+    : pick(NEMESES.filter((x) => x.name.toLowerCase() !== me));
+  const regulars = back.filter((r) => r.name !== nem.name).slice(0, 3).map((r) => r.name);
+  const names = [...regulars, ...shuffle(RIVAL_NAMES.filter((x) => x.toLowerCase() !== me && x !== nem.name && !regulars.includes(x)))].slice(0, 8);
   const mk = (name, bonus, extra = {}) => {
     const [kit, model, drive, weight] = pick(RIVAL_MODELS);
     return {
@@ -123,8 +170,12 @@ export function newSeason(p, range, heat = 0) {
       style: { paint: rng() < 0.5 ? pick(PAINTS) : 'stock', carbonHood: rng() < 0.2, carbonRoof: rng() < 0.12, spoiler: false, glow: null }, ...extra,
     };
   };
-  const roster = names.map((n) => mk(n, 0, { persona: pick(Object.keys(PERSONAS)) }));
-  const nemesis = mk(nem.name, 1.5, { persona: 'ace', nemesis: true, title: nem.title, line: nem.line, skills: [nem.skill], model: ['car', 'race-future'], drive: 'awd', weight: 1000 });
+  const book = p.rivals || {};
+  const roster = names.map((n) => { // returning rivals have grown, and keep their grudges and manner
+    const e = book[n];
+    return mk(n, e ? Math.min(1.5, 0.3 * e.met) : 0, { persona: e && e.persona ? e.persona : pick(Object.keys(PERSONAS)), grudge: !!(e && e.grudge), returning: !!e });
+  });
+  const nemesis = mk(nem.name, 1.5, { persona: 'ace', nemesis: true, riser: !!nem.riser, title: nem.title, line: nem.line, skills: [nem.skill], model: ['car', 'race-future'], drive: 'awd', weight: 1000 });
   nemesis.style = { paint: nem.paint, carbonHood: true, carbonRoof: true, spoiler: true, glow: '#ec4899' }; nemesis.aero = 1;
   if (heat >= 5) { for (const k of ['rc', 'ctl', 'nrv', 'dft', 'eng', 'grip', 'arm']) nemesis[k] = clampStat(nemesis[k] + 1); for (const r of roster) if (!r.skills.length) r.skills = [pick(Object.keys(SKILLS))]; }
   roster.push(nemesis);
@@ -135,6 +186,8 @@ export function newSeason(p, range, heat = 0) {
     perks: {}, rerolls: rankOf(p.fame), results: [], prizeMul: 1, over: false, champion: false, offers: [], draft: null, borrowed: null,
     shop: [], contract: null, event: null, challenge: null, heat, memory: {}, pos: { L: -1, k: 0 }, bossReady: false, bossDone: false, bossWon: false,
   };
+  s.cls = cls && CLASSES[cls] ? cls : null;
+  if (s.cls) s.perks[CLASSES[s.cls].start] = 1; // the class's starting boon
   s.map = buildMap(s);
   return s;
 }
@@ -168,6 +221,8 @@ export function roundRivals(s, offer) {
 // Boons change the player's entrant for every race this season.
 export function applyPerks(e, s) {
   const n = (id) => s.perks[id] || 0;
+  const lean = s.cls && CLASSES[s.cls] ? CLASSES[s.cls].lean : {}; // the class's stat lean
+  for (const k in lean) e[k] = Math.min(10, (e[k] || 0) + lean[k]);
   e.turbo = (e.turbo || 0) + n('launch');
   e.extraRisk = n('gambler');
   e.otBend = 8 * n('apex'); e.otStraight = 8 * n('straight');
@@ -224,7 +279,9 @@ export function draftPerks(s) {
   const blessed = shuffle(open.filter((id) => !PERKS[id].curse)), cursed = shuffle(open.filter((id) => PERKS[id].curse));
   // a boon that completes a combo shows up more often; sometimes one cursed boon is on offer
   const combo = blessed.filter((id) => wouldComplete(s, id));
-  const out = [...new Set([...(combo.length && rng() < 0.6 ? [combo[0]] : []), ...blessed])].slice(0, 3);
+  // your class's own boons turn up more often
+  const mine = s.cls && CLASSES[s.cls] ? blessed.filter((id) => CLASSES[s.cls].pool.includes(id)) : [];
+  const out = [...new Set([...(combo.length && rng() < 0.6 ? [combo[0]] : []), ...(mine.length && rng() < 0.7 ? [mine[0]] : []), ...blessed])].slice(0, 3);
   if (cursed.length && rng() < 0.35) out[2] = cursed[0];
   return out.filter(Boolean);
 }
@@ -251,6 +308,21 @@ export function seasonRewards(s, playerName) {
   const fame = Math.round((survived * 2 + wins * 3 + (finished ? 4 : 0) + (s.champion ? 10 : 0) + (s.bossWon ? 8 : 0)) * heatMul);
   const cash = Math.round(((finished ? [1200, 800, 600, 400, 300][pos - 1] || 200 : 0) + survived * 50 + (s.bossWon ? 800 : 0)) * (1 + 0.15 * (s.heat || 0)));
   return { pos, fame, cash, finished, champion: s.champion, wins, survived, bossWon: s.bossWon };
+}
+
+// ---- the weekly hunt: one special race a week, the same for everyone, with a twist in the rules ----
+export const HUNT_RULES = {
+  glass: { label: 'Glass Cars', what: 'Every car takes double damage from contact.' },
+  storm: { label: 'Night Storm', what: 'Night and rain from the green flag.' },
+  kings: { label: 'Drift Kings', what: 'Every rival has Drift King.' },
+  nopush: { label: 'No Push', what: 'Push is off. Pressure and timing only.' },
+  hunter: { label: 'The Hunter', what: 'A nemesis-grade driver joins the field. Beat them.' },
+};
+export function huntRoute(now = new Date()) {
+  const week = Math.floor((now.getTime() / 86400000 + 3) / 7), key = `W${week}`; // weeks start on Monday
+  let h = 11; for (const ch of key) h = (h * 37 + ch.charCodeAt(0)) >>> 0;
+  const rules = Object.keys(HUNT_RULES), rule = rules[h % rules.length], course = COURSES[(h >>> 5) % COURSES.length];
+  return { daily: true, hunt: rule, date: key, seed: (h % 90000) + 7, course, twist: 'none', weather: rule === 'storm' ? 'night' : 'clear', size: 'm' };
 }
 
 // ---- rival personalities ----
@@ -428,7 +500,10 @@ export function storyBeat(s, playerName, route) {
   else if (round === s.rounds - 1) lines.push([nem.name, standings(s)[0].name === nem.name ? 'The title is already mine. This is a formality.' : `${standings(s)[0].name === playerName ? 'You lead the table. Not for long.' : 'One race left. Let\'s see who wants it.'}`]);
   else if (mem(nem.name).iBeat > mem(nem.name).beatMe) lines.push([nem.name, pick(['You got lucky last time.', 'I watched your lines. I know your tricks now.', 'Interesting… you\'re faster than I thought.'])]);
   else lines.push([nem.name, pick(['Still here? Good. I like an audience.', 'You drive like you\'re scared of the walls.', 'Stay behind me and you might learn something.'])]);
-  if (grudges.length) { const g = pick(grudges); lines.push([g.name, pick([`You think you can push me around, ${playerName}? Not today.`, 'I remember every time you got in my way.', 'This time I\'m not backing off.'])]); }
+  const back = s.roster.filter((r) => r.returning && !r.nemesis);
+  if (round === 0 && nem.riser) lines.push([nem.name, `We've been at this for seasons, ${playerName}. Now there's a crown on it.`]);
+  if (round === 0 && back.length) { const r = pick(back); lines.push([r.name, pick([`${playerName}. Back again? So am I. I've been practising.`, 'Remember me? I remember you.', `Last season was a warm-up, ${playerName}.`])]); }
+  else if (grudges.length) { const g = pick(grudges); lines.push([g.name, pick([`You think you can push me around, ${playerName}? Not today.`, 'I remember every time you got in my way.', 'This time I\'m not backing off.'])]); }
   else if (round > 0) { const r = pick(s.roster.filter((x) => !x.nemesis)); lines.push([r.name, pick(PERSONAS[r.persona] ? PERSONAS[r.persona].lines : ['"See you out there."']).replace(/"/g, '')]); }
   return lines;
 }

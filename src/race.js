@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-150438';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-150438';
-import { STEP } from './lib/courses.js?v=20261205-150438';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-150438';
-import { IsoView } from './lib/view.js?v=20261205-150438';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL, MISTAKE_TIME, PERFECT_WINDOW } from './game/sim.js?v=20261205-150438';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-150438';
+import { setSeed, rng } from './lib/rng.js?v=20261205-152600';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-152600';
+import { STEP } from './lib/courses.js?v=20261205-152600';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-152600';
+import { IsoView } from './lib/view.js?v=20261205-152600';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL, MISTAKE_TIME, PERFECT_WINDOW } from './game/sim.js?v=20261205-152600';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-152600';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-150438';
-import * as G from './game/profile.js?v=20261205-150438';
-import * as S from './game/saves.js?v=20261205-150438';
-import * as SN from './game/season.js?v=20261205-150438';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-150438';
-import { createAudio } from './game/audio.js?v=20261205-150438';
+import { createFx } from './game/fx.js?v=20261205-152600';
+import * as G from './game/profile.js?v=20261205-152600';
+import * as S from './game/saves.js?v=20261205-152600';
+import * as SN from './game/season.js?v=20261205-152600';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-152600';
+import { createAudio } from './game/audio.js?v=20261205-152600';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -363,6 +363,21 @@ function ambienceFor() {
   if (['snow', 'desert'].includes(path.style)) return 'wind';
   return ['forest', 'lake', 'mountain', 'touge', 'island'].includes(path.style) ? 'birds' : null;
 }
+// The weekly hunt's field: a seeded season roster (so returning rivals and a nemesis can turn up),
+// bent by the week's rule.
+function huntField(route) {
+  const se = SN.newSeason(profile, G.rivalRange(profile), 1), list = SN.roundRivals(se, route);
+  for (const e of list) {
+    if (route.hunt === 'kings' && !e.nemesis) e.skills = [...new Set([...(e.skills || []), 'drift_king'])];
+    if (route.hunt === 'hunter' && e.nemesis) { for (const k of ['rc', 'ctl', 'nrv', 'dft', 'eng', 'grip']) e[k] = Math.min(10, e[k] + 1.5); e.title = 'The Hunter'; }
+  }
+  if (route.hunt !== 'hunter') { const n = list.find((e) => e.nemesis); if (n) n.nemesis = false; } // only the Hunter week has a nemesis
+  return list;
+}
+function huntRules(route) {
+  if (route.hunt === 'glass') for (const r of race.racers) r.dmgMul *= 2;
+  if (route.hunt === 'storm') race.setWeather('rain');
+}
 // Drifting particles in the air: snow, desert dust, falling leaves in the woods, blossom by the lake
 const ambientFor = (st) => (path.autumn || st === 'forest' ? 'leaves' : { snow: 'snow', desert: 'dust', lake: 'petals' }[st] || null);
 // The race commentary ticker: one line at a time, a few seconds each.
@@ -518,7 +533,7 @@ function hud(dt) {
   } else if (racing) {
     if (player.pushT > 0) { mode = 'pushing'; label = 'Pushing!'; sub = 'Tires wearing fast'; meter = player.pushT / PUSH_TIME; }
     else if (player.pushCool > 0) { mode = 'idle'; label = 'Push'; sub = `Recharging · ${Math.ceil(player.pushCool)} s`; meter = 1 - player.pushCool / PUSH_COOL; }
-    else { mode = 'push'; label = 'Push'; const ga = near(1) / Math.max(4, player.v); sub = near(1) === Infinity ? 'Clear road · you lead!' : `${ga.toFixed(1)} s to the car ahead${ga > 2.5 ? ' · or ▶▶ to skip ahead' : ''}`; }
+    else { mode = 'push'; label = 'Push'; const ga = near(1) / Math.max(4, player.v); sub = near(1) === Infinity ? (player.place === 1 ? 'Clear road · you lead!' : 'Clear road · chase them down') : `${ga.toFixed(1)} s to the car ahead${ga > 2.5 ? ' · or ▶▶ to skip ahead' : ''}`; }
   }
   for (const c of ['off', 'wait', 'threat', 'push', 'pushing']) setClass('overtake', c, false);
   const perfectNow = mode === 'ready' && !!target && target.mistakeT > MISTAKE_TIME - PERFECT_WINDOW;
@@ -545,7 +560,7 @@ onTap('overtake', () => {
   if (phase !== 'race' || player.finished || player.dnf || !race.green) return;
   if (!race.threat && race.clock - (race.threatEndedAt ?? -9) < 0.7) return; // a late Block tap shouldn't launch an overtake
   if (race.threat && race.threat.b === player) { if (race.defend(player)) { buzz(25); audio.play('confirm', { volume: 0.6 }); popup(player, 'BLOCK!', 'pink'); } return; }
-  if (!target) { if (race.usePush(player)) { buzz(15); audio.play('nitro', { volume: 0.35, rate: 1.4 }); popup(player, 'PUSH!', 'cyan'); } return; }
+  if (!target) { if (offer && offer.hunt === 'nopush') { toast('No Push this week', 'bad'); return; } if (race.usePush(player)) { buzz(15); audio.play('nitro', { volume: 0.35, rate: 1.4 }); popup(player, 'PUSH!', 'cyan'); } return; }
   if (race.clock - player.lastTry < RETRY_TIME) return;
   if (race.attemptOvertake(player, target) === 'blocked') { tip('pressure'); toast(`No room: stay close and rattle ${target.name}`, 'bad'); }
 });
@@ -777,7 +792,8 @@ function renderGarage() {
   } else {
     html = Object.entries(G.CARS).sort((a, b) => a[1].price - b[1].price).map(([id, c]) => { // cheapest first
       const owned = !!p.cars[id], here = p.current === id, s2 = G.carStats(p, id);
-      const b = here ? btn('Driving', 'none', id, false) : owned ? btn('Drive', 'select', id) : btn(money(c.price), 'buy', id, c.price <= p.cash);
+      const lockedCar = !owned && !SN.carOpen(p, id), need = SN.CAR_UNLOCK[id];
+      const b = here ? btn('Driving', 'none', id, false) : owned ? btn('Drive', 'select', id) : lockedCar ? btn(`🔒 ${need.titles} title${need.titles > 1 ? 's' : ''}`, 'none', id, false) : btn(money(c.price), 'buy', id, c.price <= p.cash);
       return `<div class="row"><img class="thumb" data-thumb="${id}" alt=""><div class="info"><div class="name"><span>${c.label}</span><small class="muted">${G.DRIVE_LABEL[c.drive]} · ${owned ? G.carWeight(p, id) : c.weight} kg</small></div><div class="stats3"><span>Engine ${s2.eng}</span><span>Tires ${s2.grip}</span><span>Armour ${s2.arm}</span></div><div class="what">${c.blurb}</div></div>${b}</div>`;
     }).join('');
   }
@@ -857,7 +873,7 @@ async function showPreview() {
 // ---------- flow ----------
 // Screens: title → menu → garage → race → results → garage … Behind every menu a race of rivals
 // runs by itself (attract mode), so the app always has something moving.
-const SCREENS = ['title', 'menu', 'newname', 'profiles', 'pdetail', 'settings', 'credits', 'medals', 'garage', 'season', 'draft', 'event', 'send', 'pit', 'heat', 'duelres', 'quali', 'results'];
+const SCREENS = ['title', 'menu', 'newname', 'profiles', 'pdetail', 'settings', 'credits', 'medals', 'garage', 'season', 'draft', 'event', 'send', 'pit', 'heat', 'clspick', 'duelres', 'quali', 'results'];
 let screen = 'title';
 function show(id) {
   screen = id || 'race';
@@ -912,6 +928,7 @@ async function newRace(route = null) {
   courseType = route ? route.course : $('course').value; raceSize = route ? route.size : $('size').value;
   await buildCourse(courseType, raceSize);
   if (route && route.duel) { await buildField(false, [route.rival], false, route); laps = 1; race.laps = 1; }
+  else if (route && route.hunt) { setSeed(route.seed + 1); await buildField(false, huntField(route)); huntRules(route); }
   else if (route && route.daily) { setSeed(route.seed + 1); await buildField(); }
   else if (route) await buildField(false, SN.roundRivals(profile.season, route), route.twist === 'reverse');
   else await buildField();
@@ -921,7 +938,7 @@ async function newRace(route = null) {
   setCam('follow');
   const g = looks.get(player).group;
   view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom(); view.jump();
-  fx.setWeather(weather, g.position); fx.setParticles(ambientFor(path.style), g.position);
+  fx.setWeather(weather, g.position, !!(route && route.hunt === 'storm')); fx.setParticles(ambientFor(path.style), g.position);
   setClass('loading', 'hidden', true);
   playerRing.visible = true;
   // qualifying results: the order everyone rolls out in
@@ -937,7 +954,7 @@ async function newRace(route = null) {
   const pole = race.qualifying[0].time, fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   $('q-list').innerHTML = race.qualifying.map(({ racer, time }, k) => `<li class="${racer.isPlayer ? 'me' : ''} ${k === 0 ? 'pole' : ''}"><span>${k + 1}</span><b><i class="face-sm">${face(racer.name, 24)}</i>${racer.isPlayer ? racer.name + ' (you)' : racer.name}${racer.persona && !racer.isPlayer ? `<span class="persona">${SN.PERSONAS[racer.persona].label}</span>` : ''}</b><em>${k === 0 ? fmt(time) + ' · pole' : '+' + (time - pole).toFixed(2)}</em></li>`).join('');
   const reverse = offer && offer.twist === 'reverse';
-  $('q-sub').textContent = `${offer && offer.daily ? `Daily challenge · ${SN.TWISTS[offer.twist].label} · ` : offer ? `Round ${profile.season.round + 1}/${SN.ROUNDS} · ${SN.TWISTS[offer.twist].label} · ` : ''}${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + { rain: 'rain', night: 'night', dusk: 'sunset', fog: 'fog' }[weather] : ''}. ${reverse ? 'Reverse grid: fastest at the back.' : 'Fastest lap starts at the front.'} You start P${player.grid}.${profile.records[recordKey()] ? ` Your record here: ${lapFmt(profile.records[recordKey()])}.` : ''}`;
+  $('q-sub').textContent = `${offer && offer.hunt ? `Weekly hunt · ${SN.HUNT_RULES[offer.hunt].label}: ${SN.HUNT_RULES[offer.hunt].what} · ` : offer && offer.daily ? `Daily challenge · ${SN.TWISTS[offer.twist].label} · ` : offer ? `Round ${profile.season.round + 1}/${SN.ROUNDS} · ${SN.TWISTS[offer.twist].label} · ` : ''}${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + { rain: 'rain', night: 'night', dusk: 'sunset', fog: 'fog' }[weather] : ''}. ${reverse ? 'Reverse grid: fastest at the back.' : 'Fastest lap starts at the front.'} You start P${player.grid}.${profile.records[recordKey()] ? ` Your record here: ${lapFmt(profile.records[recordKey()])}.` : ''}`;
   phase = 'quali'; show('quali'); setClass('minimap', 'hidden', true);
   audio.play('confirm', { volume: 0.5 });
   // the nemesis introduces themselves
@@ -990,7 +1007,13 @@ function endRace() {
     if (!old || ps.bestLap < old) { profile.records[recordKey()] = +ps.bestLap.toFixed(3); recordNote = old ? `New track record: ${lapFmt(ps.bestLap)} (was ${lapFmt(old)})` : `First lap time set: ${lapFmt(ps.bestLap)}`; }
   }
   let dailyNote = '';
-  if (offer && offer.daily && profile.daily !== offer.date) {
+  if (offer && offer.hunt) {
+    if (profile.hunt !== offer.date) {
+      profile.hunt = offer.date;
+      const reward = player.dnf ? 0 : [1000, 600, 350][pi] || 150;
+      profile.cash += reward; dailyNote = `Weekly hunt reward: +$${reward}`;
+    }
+  } else if (offer && offer.daily && profile.daily !== offer.date) {
     profile.daily = offer.date;
     const reward = player.dnf ? 0 : [400, 300, 200][pi] || 100;
     profile.cash += reward; dailyNote = `Daily challenge reward: +$${reward}`;
@@ -1226,18 +1249,26 @@ function startSeason(heat = null) {
     $('h-cards').innerHTML = SN.HEAT.slice(0, max + 1).map((h, k) => `<button type="button" class="card ${k ? 'curse' : ''}" data-h="${k}"><span class="tw">${h.label}${k ? ` · Fame ×${1 + 0.25 * k} · cash ×${(1 + 0.15 * k).toFixed(2)}` : ''}</span><b>${SN.HEAT.slice(1, k + 1).map((x) => x.what).join(' · ') || h.what}</b></button>`).join('');
     show('heat'); return;
   }
-  profile.season = SN.newSeason(profile, G.rivalRange(profile), heat || 0);
+  if (pendingClass === null) { // then pick a class
+    pendingHeat = heat || 0;
+    $('cl-cards').innerHTML = Object.entries(SN.CLASSES).map(([id, c]) => { const open = SN.classOpen(profile, id), u = c.unlock;
+      return `<button type="button" class="card ${open ? '' : 'locked'}" data-cl="${id}" ${open ? '' : 'disabled'}><span class="tw">${c.icon} ${c.label}</span><b>${open ? c.what : `Locked: ${u.titles ? `win ${u.titles} title` : `finish ${u.seasons} season`}`}</b></button>`; }).join('');
+    show('clspick'); return;
+  }
+  profile.season = SN.newSeason(profile, G.rivalRange(profile), heat || 0, pendingClass); pendingClass = null;
   G.saveProfile(profile);
   audio.play('confirm', { volume: 0.7 });
   const nem = profile.season.roster.find((r) => r.nemesis);
   showStory([[nem.name, nem.line], [nem.name, `${nem.title}. Remember the name. This season is mine.`]], showSeason);
 }
+let pendingClass = null, pendingHeat = 0;
 $('h-cards').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (b) startSeason(+b.dataset.h); });
+$('cl-cards').addEventListener('click', (e) => { const b = e.target.closest('[data-cl]'); if (b && !b.disabled) { pendingClass = b.dataset.cl; startSeason(pendingHeat); } });
 $('g-go').addEventListener('click', () => (profile.season ? showSeason() : startSeason()));
 function renderSeasonCard() {
   const se = profile.season;
   $('g-season').innerHTML = se ? `<div class="seasoncard">Season in progress · <b>Round ${Math.min(se.rounds, se.round + 1)}/${se.rounds}</b> · ${ord(SN.standings(se).findIndex((r) => r.name === profile.driver.name) + 1)} in the championship · ${Object.keys(se.perks).length} boons</div>`
-    : `<div class="seasoncard"><b>${SN.RANKS[SN.rankOf(profile.fame)].label}</b> · ${profile.fame} Fame · ${profile.seasons} seasons · ${profile.titles} titles. Five races on a branching road: shops, events, duels, and a nemesis at the end.</div>`;
+    : `<div class="seasoncard"><b>${SN.RANKS[SN.rankOf(profile.fame)].label}</b> · ${profile.fame} Fame · ${profile.seasons} seasons · ${profile.titles} titles. Five races on a branching road: shops, events, duels, and a nemesis at the end.${(() => { const u = SN.nextUnlock(profile); return u ? `<br><span class="unlock">🔓 Next: <b>${u.what}</b> · ${u.how}</span>` : ''; })()}</div>`;
   $('g-go').textContent = se ? 'Continue season' : 'Start a season';
 }
 function showDraft() {
@@ -1265,7 +1296,11 @@ $('d-reroll').addEventListener('click', () => { if (SN.reroll(profile.season)) {
 function showSeasonEnd() {
   const se = profile.season, rw = SN.seasonRewards(se, profile.driver.name);
   const before = SN.rankOf(profile.fame);
+  SN.carryRivals(profile, se); // rivals remember this season
+  const unlockedBefore = SN.nextUnlock(profile);
   profile.fame += rw.fame; profile.cash += rw.cash; profile.seasons++; if (rw.champion) profile.titles++;
+  for (const c of SN.ladderPaints(profile)) if (!profile.extraPaints.includes(c)) profile.extraPaints.push(c);
+  const unlockedNow = unlockedBefore && unlockedBefore !== SN.nextUnlock(profile) && (SN.nextUnlock(profile) || {}).what !== unlockedBefore.what ? unlockedBefore.what : null;
   const after = SN.rankOf(profile.fame);
   $('e-title').textContent = rw.champion ? 'CHAMPION!' : rw.finished ? `Season over · ${ord(rw.pos)}` : 'Eliminated';
   $('e-sub').textContent = (rw.champion ? `You took the title${se.heat ? ` at Heat ${se.heat}` : ''}. The roads will remember this.` : rw.finished ? 'You made it to the end. Next time, the title.'
@@ -1275,6 +1310,7 @@ function showSeasonEnd() {
   const champMedal = rw.champion ? G.awardMedals(profile, { stats: {}, champion: true, heat: se.heat || 0 }) : [];
   if (champMedal.length) $('e-rewards').innerHTML += `<div><b>🏅</b>${G.MEDALS.champion.label} +$${G.MEDALS.champion.cash}</div>`;
   if (rw.champion && (se.heat || 0) === SN.maxHeat(profile) - 1 && se.heat < 5) $('e-rewards').innerHTML += `<div><b>🔥</b>Heat ${se.heat + 1} unlocked</div>`;
+  if (unlockedNow) $('e-rewards').innerHTML += `<div><b>🔓</b>Unlocked: ${unlockedNow}</div>`;
   profile.season = null; G.saveProfile(profile);
   audio.play(rw.champion ? 'win' : rw.finished ? 'finish' : 'lose', { volume: 0.8 });
   show('send');
@@ -1464,6 +1500,10 @@ function showMenu() {
   $('m-name').textContent = profile.driver.name;
   $('m-stats').textContent = `${SN.RANKS[SN.rankOf(profile.fame)].label} · $${profile.cash.toLocaleString('en-US')} · ${profile.wins} wins${profile.titles ? ` · ${profile.titles} title${profile.titles > 1 ? 's' : ''}` : ''}`;
   $('m-play').textContent = profile.season ? 'Continue season' : profile.races ? 'Continue' : 'Play';
+  const hn = SN.huntRoute(), hr = SN.HUNT_RULES[hn.hunt];
+  $('m-hunt-t').textContent = `${hr.label} · ${COURSE_NAME[hn.course]}`;
+  $('m-hunt-s').textContent = profile.hunt === hn.date ? 'Hunted this week · a new hunt on Monday (you can still practise it)' : `${hr.what} Win pays $1,000`;
+  $('m-hunt').classList.toggle('done', profile.hunt === hn.date);
   const d = dailyRoute();
   $('m-daily-t').textContent = `${COURSE_NAME[d.course]} · ${SN.TWISTS[d.twist].label}`;
   $('m-daily-s').textContent = profile.daily === d.date ? 'Done for today · come back tomorrow (you can still practise it)' : `Same road for everyone today · top 3 pays $200–400`;
@@ -1485,6 +1525,7 @@ function dailyRoute() {
   return { daily: true, date, seed: h % 100000, course, twist, weather, size: twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm' };
 }
 $('m-daily').addEventListener('click', () => newRace(dailyRoute()));
+$('m-hunt').addEventListener('click', () => newRace(SN.huntRoute()));
 $('m-medals').addEventListener('click', () => {
   const ids = Object.keys(G.MEDALS);
   $('md-count').textContent = `Medals ${profile.medals.length}/${ids.length}`;

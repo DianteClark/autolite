@@ -71,6 +71,7 @@
   #ot-meter { background: #0000001F; } #overtake.off #ot-meter { background: #F5C54233; }
   #overtake.threat { background: #E5484D !important; color: #fff !important; animation: throb 0.35s ease-in-out infinite alternate; }
   #overtake.threat #ot-meter { background: #0000002A; }
+  .card.daily.hunt { border-color: #EC4899; } .card.daily.hunt .tw { color: #EC4899; }
   #overtake.perfect { box-shadow: 0 0 0 3px #F5C542, 0 0 26px #F5C542AA; transform: scale(1.03); }
   #popups b.gold { color: #F5C542; font-size: 1.25em; }
   #overtake.push { background: #5ED3E0 !important; color: #16171F !important; }
@@ -290,6 +291,7 @@
   .chip { display: inline-block; padding: 5px 9px; border-radius: 999px; background: #F5C54222; color: #F5C542; font-size: 12px; font-weight: 700; margin: 0 6px 6px 0; }
   .rewards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .rewards div { background: #23252F; border-radius: 8px; padding: 10px; text-align: center; font-size: 12px; color: #A3A7B7; }
   .rewards b { display: block; font-size: 20px; color: #F2F2F5; }
+  .seasoncard .unlock { color: #F5C542; } .card.locked { opacity: 0.45; }
   .seasoncard { border-radius: 10px; padding: 10px 12px; background: #23252F; border: 2px solid #5ED3E055; font-size: 13px; color: #A3A7B7; } .seasoncard b { color: #F2F2F5; }
   details#quick summary { cursor: pointer; font-weight: 700; color: #A3A7B7; padding: 6px 2px; }
   details#quick[open] { display: flex; flex-direction: column; gap: 10px; }
@@ -412,6 +414,7 @@
 <div id="menu" class="sheet panel hidden">
   <button id="m-profile" class="profilechip" type="button"><span class="avatar" id="m-avatar"></span><span><b id="m-name"></b><small id="m-stats"></small></span><span class="chev">Switch ›</span></button>
   <button id="m-play" class="go big" type="button">Play</button>
+  <button id="m-hunt" class="card daily hunt" type="button"><span class="tw">Weekly hunt</span><b id="m-hunt-t"></b><small id="m-hunt-s"></small></button>
   <button id="m-daily" class="card daily" type="button"><span class="tw" id="m-daily-k">Daily challenge</span><b id="m-daily-t"></b><small id="m-daily-s"></small></button>
   <div class="grid three">
     <button id="m-medals" class="go alt" type="button">Medals</button>
@@ -546,6 +549,12 @@
   <div id="h-cards" class="routes"></div>
 </div>
 
+<div id="clspick" class="sheet panel hidden">
+  <h1 class="shout">Pick your style</h1>
+  <p class="small muted">Your class for this season: a starting boon, a lean in your stats, and the boons the draft favours.</p>
+  <div id="cl-cards" class="routes"></div>
+</div>
+
 <!-- duel: run result -->
 <div id="duelres" class="sheet panel hidden">
   <span class="tw ev-k" id="dr-k">Duel</span>
@@ -591,6 +600,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-150438"></script>
+<script type="module" src="src/race.js?v=20261205-152600"></script>
 </body>
 </html>
