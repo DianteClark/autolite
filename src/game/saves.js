@@ -1,10 +1,10 @@
-import * as P from './portrait.js?v=20261205-071943';
+import * as P from './portrait.js?v=20261205-072720';
 // Save slots and transfer codes. Several named profiles live in the browser's localStorage;
 // any of them can be turned into a transfer code (letters and digits in groups of five) that
 // holds the whole save, works offline, and can be typed or pasted back in on another device.
 
 const STORE = 'autolite.saves.v2', OLD = 'autolite.profile.v1', SETTINGS = 'autolite.settings';
-const CAR_IDS = ['hatchback-sports', 'sedan-sports', 'race', 'race-future', 'sedan', 'taxi', 'suv-luxury', 'formula'];
+const CAR_IDS = ['hatchback-sports', 'sedan-sports', 'race', 'race-future', 'sedan', 'taxi', 'suv-luxury', 'formula', 'police', 'suv', 'speedster', 'wedge'];
 const SKILL_IDS = ['late_brake', 'inside_line', 'wall', 'slip_master', 'drift_king', 'zone'];
 const PAINTS = ['stock', '#e5484d', '#f08a3c', '#f5c542', '#7fd46a', '#3ec7c2', '#3b82f6', '#8b5cf6', '#ec4899', '#f2f2f5', '#2a2c35'];
 const GLOWS = ['#5ed3e0', '#ec4899', '#7fd46a', '#f5c542'];
@@ -73,7 +73,7 @@ function fromBase32(str) {
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v | 0));
 export function encodeSave(p) {
-  const b = [5]; // format version (5: gearing and suspension) (2 added fame and seasons; 3 the driver's look and style, car numbers and liveries; 4 finishes, tint, spoiler style, flame colour)
+  const b = [6]; // format version (6: more cars, a second byte of owned cars; 5: gearing and suspension) (2 added fame and seasons; 3 the driver's look and style, car numbers and liveries; 4 finishes, tint, spoiler style, flame colour)
   const varint = (n) => { n = Math.max(0, Math.floor(n)); do { let x = n & 127; n = Math.floor(n / 128); if (n) x |= 128; b.push(x); } while (n); };
   const name = new TextEncoder().encode(cleanName(p.driver.name) || 'Driver').slice(0, 24);
   b.push(name.length, ...name);
@@ -85,7 +85,8 @@ export function encodeSave(p) {
   b.push(clamp(d.rc, 0, 15) << 4 | clamp(d.ctl, 0, 15), clamp(d.nrv, 0, 15) << 4 | clamp(d.dft, 0, 15));
   b.push(SKILL_IDS.reduce((m, s, i) => m | (p.skills.owned.includes(s) ? 1 << i : 0), 0));
   b.push(SKILL_IDS.reduce((m, s, i) => m | (p.skills.equipped.includes(s) ? 1 << i : 0), 0));
-  b.push(CAR_IDS.reduce((m, id, i) => m | (p.cars[id] ? 1 << i : 0), 0), Math.max(0, CAR_IDS.indexOf(p.current)));
+  const mask = CAR_IDS.reduce((m, id, i) => m | (p.cars[id] ? 1 << i : 0), 0);
+  b.push(mask & 255, Math.max(0, CAR_IDS.indexOf(p.current)), mask >> 8 & 255);
   for (const id of CAR_IDS) {
     const c = p.cars[id]; if (!c) continue;
     b.push(clamp(c.eng, 0, 15) << 4 | clamp(c.grip, 0, 15));
@@ -114,7 +115,7 @@ export function decodeSave(code) {
   const next = () => { if (i >= b.length) throw new Error('That code is incomplete.'); return b[i++]; };
   const varint = () => { let n = 0, m = 1, x; do { x = next(); n += (x & 127) * m; m *= 128; } while (x & 128); return n; };
   const version = next();
-  if (version < 1 || version > 5) throw new Error('That code is from a newer version of the game.');
+  if (version < 1 || version > 6) throw new Error('That code is from a newer version of the game.');
   const len = next(), name = new TextDecoder().decode(Uint8Array.from(Array.from({ length: len }, next)));
   const p = { cash: varint(), races: varint(), wins: varint(), podiums: varint(), driver: { name: cleanName(name) || 'Driver' }, skills: { owned: [], equipped: [] }, cars: {} };
   if (version >= 2) { p.fame = varint(); p.seasons = varint(); p.titles = varint(); }
@@ -126,7 +127,8 @@ export function decodeSave(code) {
   x = next(); p.driver.nrv = x >> 4; p.driver.dft = x & 15;
   const owned = next(), equipped = next();
   SKILL_IDS.forEach((s, k) => { if (owned & 1 << k) p.skills.owned.push(s); if (equipped & 1 << k) p.skills.equipped.push(s); });
-  const cars = next(); p.current = CAR_IDS[next()] || CAR_IDS[0];
+  let cars = next(); p.current = CAR_IDS[next()] || CAR_IDS[0];
+  if (version >= 6) cars |= next() << 8;
   CAR_IDS.forEach((id, k) => {
     if (!(cars & 1 << k)) return;
     const a = next(), c2 = next(), c3 = next(), paint = next(), damage = next();

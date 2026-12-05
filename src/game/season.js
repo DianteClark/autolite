@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-071943';
-import { SKILLS } from './sim.js?v=20261205-071943';
+import { rng } from '../lib/rng.js?v=20261205-072720';
+import { SKILLS } from './sim.js?v=20261205-072720';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -33,7 +33,8 @@ export const NEMESES = [
 export const RIVAL_NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral',
   'Hana', 'Rin', 'Emi', 'Ivy', 'Sasha', 'Daichi', 'Haru', 'Dex', 'Rocco', 'Vince', 'Kenta', 'Marco'];
 const RIVAL_MODELS = [['car', 'race', 'rwd', 900], ['car', 'race-future', 'awd', 1000], ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050],
-  ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050], ['car', 'suv-luxury', 'awd', 1600], ['car', 'taxi', 'fwd', 1300], ['race', 'racer-blue', 'rwd', 850], ['race', 'racer-yellow', 'rwd', 850]];
+  ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050], ['car', 'suv-luxury', 'awd', 1600], ['car', 'taxi', 'fwd', 1300], ['race', 'racer-blue', 'rwd', 850], ['race', 'racer-yellow', 'rwd', 850],
+  ['car', 'police', 'rwd', 1500], ['car', 'suv', 'awd', 1550], ['toy', 'vehicle-speedster', 'rwd', 850], ['toy', 'vehicle-racer-low', 'rwd', 800]];
 const PAINTS = ['#e5484d', '#f08a3c', '#f5c542', '#7fd46a', '#3ec7c2', '#3b82f6', '#8b5cf6', '#ec4899'];
 
 // Boons: run-only perks drafted after each round. `max` is how many times one can stack.

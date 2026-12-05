@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-071943';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-072720';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
@@ -88,7 +88,7 @@ function analyse(model) {
     const mx = Math.max(r, gg, bl), mn = Math.min(r, gg, bl), sat = mx - mn;
     const glassy = bl > r + 25 && bl > gg - 10 && r > 120; // pale blue windows
     if (glassy) { colour[t] = -2; continue; }
-    if (sat < 45) { colour[t] = -1; continue; }
+    if (sat < 45) { colour[t] = mx > 190 ? -3 : -1; continue; } // -3: white paint, the body of a white car
     let hue = mx === r ? (gg - bl) / sat : mx === gg ? 2 + (bl - r) / sat : 4 + (r - gg) / sat;
     hue = ((hue * 60) + 360) % 360;
     const key = Math.round(hue / 20) % 18;
@@ -101,10 +101,12 @@ function analyse(model) {
     const ar3 = ar + (byColour.get((k + 1) % 18) || 0) + (byColour.get((k + 17) % 18) || 0);
     if (ar3 > best) { best = ar3; bodyKey = k; }
   }
-  if (best < total * 0.07) bodyKey = null; // no clear body colour (e.g. a white police car)
+  if (best < total * 0.07) bodyKey = null; // no clear body colour (e.g. a white police car): use its white panels
+  let white = 0; for (let t = 0; t < nTri; t++) if (colour[t] === -3) white += area[t];
+  const whiteBody = bodyKey === null && white > total * 0.07;
   const body = [], hood = [], roof = [];
   // the body colour plus its neighbouring hues (darker and lighter shades of the same paint)
-  const isBody = (t) => bodyKey !== null && colour[t] >= 0 && Math.min((colour[t] - bodyKey + 18) % 18, (bodyKey - colour[t] + 18) % 18) <= 1;
+  const isBody = (t) => whiteBody ? colour[t] === -3 : bodyKey !== null && colour[t] >= 0 && Math.min((colour[t] - bodyKey + 18) % 18, (bodyKey - colour[t] + 18) % 18) <= 1;
   let topY = -Infinity;
   for (let t = 0; t < nTri; t++) if (isBody(t) && ny[t] > 0.75) topY = Math.max(topY, cy[t]);
   for (let t = 0; t < nTri; t++) {
@@ -117,7 +119,7 @@ function analyse(model) {
   let deck = bb.min.y + hgt * 0.55;
   for (let t = 0; t < nTri; t++) if (ny[t] > 0.6 && cz[t] < bb.min.z + 0.25 * len) deck = Math.max(deck, cy[t]);
   const glass = new Set(); for (let t = 0; t < nTri; t++) if (colour[t] === -2) glass.add(t);
-  const out = { body: new Set(body), hood: new Set(hood), roof: new Set(roof), glass, deck, bb, hasBody: bodyKey !== null };
+  const out = { body: new Set(body), hood: new Set(hood), roof: new Set(roof), glass, deck, bb, hasBody: bodyKey !== null || whiteBody };
   analysed.set(model, out);
   return out;
 }

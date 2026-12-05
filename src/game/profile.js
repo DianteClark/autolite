@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-071943';
-import * as S from './saves.js?v=20261205-071943';
+import { SKILLS } from './sim.js?v=20261205-072720';
+import * as S from './saves.js?v=20261205-072720';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -15,6 +15,10 @@ export const CARS = {
   'sedan': { kit: 'car', label: 'Family sedan', price: 250, eng: 3, grip: 4, arm: 6, weight: 1250, drive: 'rwd', blurb: 'Your uncle\'s old saloon. Rear-drive, slow, and secretly a great drifter.' },
   'taxi': { kit: 'car', label: 'Street cab', price: 450, eng: 4, grip: 4, arm: 8, weight: 1300, drive: 'fwd', blurb: 'Built to survive the city. Shrugs off contact others would wreck on.' },
   'suv-luxury': { kit: 'car', label: 'Rally SUV', price: 1100, eng: 6, grip: 5, arm: 8, weight: 1600, drive: 'awd', blurb: 'Heavy all-wheel-drive bruiser. Slow up hills, unstoppable in the rain.' },
+  'police': { kit: 'car', label: 'Interceptor', price: 1800, eng: 8, grip: 6, arm: 7, weight: 1500, drive: 'rwd', blurb: 'A retired pursuit car. Big V8, heavy doors, and it slides like a dream.' },
+  'suv': { kit: 'car', label: 'Trail SUV', price: 600, eng: 4, grip: 5, arm: 7, weight: 1550, drive: 'awd', blurb: 'Cheap, tough, all-wheel drive. Not fast, but snow and rain barely touch it.' },
+  'speedster': { kit: 'toy', model: 'vehicle-speedster', label: 'Speedster', price: 3000, eng: 8, grip: 8, arm: 2, weight: 850, drive: 'rwd', blurb: 'A low roadster built for the touge. Sharp, light, unforgiving.' },
+  'wedge': { kit: 'toy', model: 'vehicle-racer-low', label: 'Wedge GT', price: 1600, eng: 6, grip: 7, arm: 4, weight: 800, drive: 'rwd', blurb: 'An 80s doorstop with pop-up attitude. Featherlight and drifts on a whim.' },
   'formula': { kit: 'race', model: 'racer-red', label: 'Formula', price: 4200, eng: 9, grip: 9, arm: 1, weight: 700, drive: 'rwd', blurb: 'An open-wheel missile. Untouchable on grip, made of paper.' },
 };
 export const modelOf = (id) => [CARS[id].kit, CARS[id].model || id];
@@ -53,7 +57,7 @@ export const ARCHETYPES = {
   brawler: { label: 'Brawler', what: 'Never backs down: Nerve 6, starts with Late Braker', stats: { rc: 4, ctl: 3, nrv: 6, dft: 2 }, skill: 'late_brake', cash: 0 },
   tactician: { label: 'Technician', what: 'Clean and precise: Control 6, starts with Inside Line', stats: { rc: 4, ctl: 6, nrv: 3, dft: 2 }, skill: 'inside_line', cash: 0 },
 };
-function fresh(name = 'Driver', style = 'balanced', look = null) {
+export function fresh(name = 'Driver', style = 'balanced', look = null) {
   const A = ARCHETYPES[style] || ARCHETYPES.balanced;
   const car = freshCar(); car.number = 2 + Math.floor(Math.random() * 97);
   return {
