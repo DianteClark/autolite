@@ -91,20 +91,32 @@ export function createAudio() {
   }
 
   // ---- engine hum: two detuned saws through a filter, pitch follows speed ----
-  function engineOn() {
+  // Each car has a voice: pitch, second-oscillator interval, waveforms, filter brightness, gear length, and a lope
+  const VOICES = {
+    std: { pitch: 1, ratio: 1.51, w: ['sawtooth', 'sawtooth'], bright: 1, gear: 9, lope: 0 },
+    v8: { pitch: 0.62, ratio: 0.5, w: ['sawtooth', 'square'], bright: 0.7, gear: 11, lope: 0.35 }, // a lumpy V8 rumble
+    scream: { pitch: 1.7, ratio: 2.0, w: ['sawtooth', 'sawtooth'], bright: 1.6, gear: 13, lope: 0 }, // a high race scream
+    buzz: { pitch: 1.2, ratio: 1.5, w: ['square', 'sawtooth'], bright: 1.15, gear: 8, lope: 0 }, // a buzzy little four
+  };
+  function engineOn(voice = 'std') {
     if (!ctx || engine || !settings.engine) return;
+    const v = VOICES[voice] || VOICES.std;
     const g = ctx.createGain(); g.gain.value = 0; g.connect(sfxBus);
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; f.connect(g);
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); o1.type = o2.type = 'sawtooth';
+    const lope = ctx.createGain(); lope.gain.value = 1; lope.connect(g);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; f.connect(lope);
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); [o1.type, o2.type] = v.w;
     o1.connect(f); o2.connect(f); o1.start(); o2.start();
-    engine = { g, f, o1, o2 };
+    let lfo = null;
+    if (v.lope) { lfo = ctx.createOscillator(); const lg = ctx.createGain(); lfo.frequency.value = 7; lg.gain.value = v.lope; lfo.connect(lg); lg.connect(lope.gain); lfo.start(); }
+    engine = { g, f, o1, o2, lfo, v };
   }
-  function engineOff() { if (!engine) return; const e = engine; engine = null; e.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); setTimeout(() => { e.o1.stop(); e.o2.stop(); }, 400); }
+  function engineOff() { if (!engine) return; const e = engine; engine = null; e.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); setTimeout(() => { e.o1.stop(); e.o2.stop(); if (e.lfo) e.lfo.stop(); }, 400); }
   function engineUpdate(speed, nitro) { // speed in m/s
     if (!engine) return;
-    const t = ctx.currentTime, rpm = 45 + (speed % 9) * 9 + speed * 2.2; // the modulo fakes gear changes
-    engine.o1.frequency.setTargetAtTime(rpm, t, 0.05); engine.o2.frequency.setTargetAtTime(rpm * 1.51, t, 0.05);
-    engine.f.frequency.setTargetAtTime(300 + speed * 30 + (nitro ? 900 : 0), t, 0.05);
+    const v = engine.v, t = ctx.currentTime, rpm = (45 + (speed % v.gear) * 9 + speed * 2.2) * v.pitch; // the modulo fakes gear changes
+    engine.o1.frequency.setTargetAtTime(rpm, t, 0.05); engine.o2.frequency.setTargetAtTime(rpm * v.ratio, t, 0.05);
+    if (engine.lfo) engine.lfo.frequency.setTargetAtTime(5 + speed * 0.4, t, 0.1);
+    engine.f.frequency.setTargetAtTime((300 + speed * 30 + (nitro ? 900 : 0)) * v.bright, t, 0.05);
     engine.g.gain.setTargetAtTime(0.05 + Math.min(0.07, speed * 0.003), t, 0.1);
   }
 

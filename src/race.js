@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-150130';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-150130';
-import { STEP } from './lib/courses.js?v=20261205-150130';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-150130';
-import { IsoView } from './lib/view.js?v=20261205-150130';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-150130';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-150130';
+import { setSeed, rng } from './lib/rng.js?v=20261205-150438';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-150438';
+import { STEP } from './lib/courses.js?v=20261205-150438';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-150438';
+import { IsoView } from './lib/view.js?v=20261205-150438';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL, MISTAKE_TIME, PERFECT_WINDOW } from './game/sim.js?v=20261205-150438';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-150438';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-150130';
-import * as G from './game/profile.js?v=20261205-150130';
-import * as S from './game/saves.js?v=20261205-150130';
-import * as SN from './game/season.js?v=20261205-150130';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-150130';
-import { createAudio } from './game/audio.js?v=20261205-150130';
+import { createFx } from './game/fx.js?v=20261205-150438';
+import * as G from './game/profile.js?v=20261205-150438';
+import * as S from './game/saves.js?v=20261205-150438';
+import * as SN from './game/season.js?v=20261205-150438';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-150438';
+import { createAudio } from './game/audio.js?v=20261205-150438';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -260,6 +260,9 @@ function bendAhead(d) {
   return Math.min(1, turn / 2.6);
 }
 let camBend = 0;
+// The player's engine voice, by car
+const ENGINE_VOICE = { police: 'v8', suv: 'v8', 'suv-luxury': 'v8', formula: 'scream', 'race-future': 'scream', race: 'scream', speedster: 'scream', 'hatchback-sports': 'buzz', wedge: 'buzz' };
+const engineVoice = () => ENGINE_VOICE[profile && profile.current] || 'std';
 function updateCamera(dt) {
   if (camMode !== 'free') {
     let zoom = 1, fx0 = view.bounds.cx, fz0 = view.bounds.cz;
@@ -374,6 +377,7 @@ function say(text, force = false) {
 // First-time tips: each shows once per device (Settings can bring them back).
 const TIPS = {
   overtake: ['Overtake', 'Yellow means go: tap to try a pass at the odds shown. Closer = better odds.'],
+  perfect: ['Perfect moment', 'When a rival cracks, the button glows gold. Tap right then for +15% on the pass.'],
   pressure: ['Pressure', "No room to pass? Stay right behind them. Their 'rattled' meter fills until they make a mistake, then strike."],
   block: ['Block!', 'A rival is attacking you. Tap the red button before the timer runs out to shut the door.'],
   push: ['Push', 'Clear road ahead: tap Push to drive harder for a few seconds and catch the next car. It wears your tires.'],
@@ -425,7 +429,7 @@ let paused = false, ff = false;
 function setFF(on) { ff = on; setClass('ff', 'on', on); }
 onTap('ff', () => { if (phase === 'race') setFF(!ff); });
 onTap('pause', () => { if (phase !== 'race' && phase !== 'quali') return; paused = true; audio.engineOff(); $('pm-note').textContent = offer && !offer.daily ? 'Quitting a season round counts as a DNF.' : ''; setClass('pausemenu', 'hidden', false); });
-$('pm-resume').addEventListener('click', () => { paused = false; setClass('pausemenu', 'hidden', true); if (phase === 'race') audio.engineOn(); });
+$('pm-resume').addEventListener('click', () => { paused = false; setClass('pausemenu', 'hidden', true); if (phase === 'race') audio.engineOn(engineVoice()); });
 $('pm-restart').addEventListener('click', () => { paused = false; setClass('pausemenu', 'hidden', true); if (offer && !offer.daily) { toast('No restarts in a season', 'bad'); return; } newRace(offer); });
 $('pm-quit').addEventListener('click', () => {
   paused = false; setClass('pausemenu', 'hidden', true);
@@ -517,6 +521,8 @@ function hud(dt) {
     else { mode = 'push'; label = 'Push'; const ga = near(1) / Math.max(4, player.v); sub = near(1) === Infinity ? 'Clear road · you lead!' : `${ga.toFixed(1)} s to the car ahead${ga > 2.5 ? ' · or ▶▶ to skip ahead' : ''}`; }
   }
   for (const c of ['off', 'wait', 'threat', 'push', 'pushing']) setClass('overtake', c, false);
+  const perfectNow = mode === 'ready' && !!target && target.mistakeT > MISTAKE_TIME - PERFECT_WINDOW;
+  setClass('overtake', 'perfect', perfectNow); if (perfectNow) tip('perfect'); // the perfect moment: tap now
   if (mode === 'threat') setClass('overtake', 'threat', true);
   else if (mode === 'push') setClass('overtake', 'push', true);
   else if (mode === 'pushing') setClass('overtake', 'pushing', true);
@@ -671,6 +677,8 @@ function handleEvents() {
         if (rng() < 0.5) chatter(e.b);
         say(pick([`${e.a.name} dives past ${e.b.name}!`, `A beauty from ${e.a.name}!`, `${e.b.name} can only watch ${e.a.name} go by!`]));
       } else { stats.combo = 0; if (rng() < 0.5) chatter(e.a); }
+    } else if (e.type === 'perfect') {
+      popup(e.a, 'PERFECT!', 'gold'); buzz([10, 30, 10]); audio.play('skill', { volume: 0.5, rate: 1.5 }); stats.perfects = (stats.perfects || 0) + 1;
     } else if (e.type === 'skill') {
       // your own moves always get a cut-in; a rival's only when it's used on you
       // A move used on someone gets a cut-in at most every 20 s; a passive one (Drift King through a
@@ -946,7 +954,7 @@ $('q-go').addEventListener('click', () => {
   phase = 'race'; setClass('minimap', 'hidden', false);
   $('count').innerHTML = 'ROLLING START<small>No passing until the last car crosses the line</small>';
   setClass('count', 'roll', true); setClass('count', 'hidden', false);
-  audio.music(offer && offer.duel ? 'duel' : weather === 'night' || weather === 'dusk' ? 'night' : rng() < 0.5 ? 'race' : 'race2'); audio.engineOn();
+  audio.music(offer && offer.duel ? 'duel' : weather === 'night' || weather === 'dusk' ? 'night' : rng() < 0.5 ? 'race' : 'race2'); audio.engineOn(engineVoice());
   if (weather !== 'clear') toast({ rain: 'Rain: less grip for everyone', night: 'Night race', dusk: 'Racing into the sunset', fog: 'Fog: hard to judge a pass (-5%)' }[weather], 'good');
 });
 function endRace() {

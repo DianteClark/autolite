@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-150130';
-import { CAR_W } from '../lib/models.js?v=20261205-150130';
-import { STEP } from '../lib/courses.js?v=20261205-150130';
+import { rng } from '../lib/rng.js?v=20261205-150438';
+import { CAR_W } from '../lib/models.js?v=20261205-150438';
+import { STEP } from '../lib/courses.js?v=20261205-150438';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -30,7 +30,8 @@ export const PACE = 9;            // m/s behind the start line during the rollin
 const PACE_GAP = 6;               // metres between cars in the rolling-start line
 export const ATTACK_RANGE = 14;   // metres: how far back you can launch an overtake (worse odds from further)
 const PRESSURE_RANGE = 10;        // metres: sitting this close behind someone puts them under pressure
-const MISTAKE_TIME = 2.5;         // seconds a pressured driver is off line after a mistake
+export const PERFECT_WINDOW = 0.8;  // seconds after a rival cracks when an overtake tap counts as perfect (+15%)
+export const MISTAKE_TIME = 2.5;         // seconds a pressured driver is off line after a mistake
 export const THREAT_TIME = 1.6;   // seconds the player has to block a rival's attack
 export const PUSH_TIME = 4, PUSH_COOL = 7;
 
@@ -221,7 +222,10 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
       race.events.push({ type: 'threat', a, b, chance: race.threat.chance });
       return 'pending';
     }
-    const chance = overtakeChance(a, b, true), riskWasOn = a.riskOn;
+    // a perfect tap: going for it in the first moment after the rival cracks under pressure
+    const perfect = a.isPlayer && b.mistakeT > MISTAKE_TIME - PERFECT_WINDOW;
+    const chance = Math.min(97, overtakeChance(a, b, true) + (perfect ? 15 : 0)), riskWasOn = a.riskOn;
+    if (perfect) race.events.push({ type: 'perfect', a, b });
     a.riskOn = false; a.lastTry = race.clock;
     const ok = rng() * 100 < chance;
     // A won overtake always completes: the passer pulls out and gets by, the other car gives way.
