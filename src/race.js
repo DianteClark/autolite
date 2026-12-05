@@ -2,19 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-064052';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-064052';
-import { STEP } from './lib/courses.js?v=20261205-064052';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-064052';
-import { IsoView } from './lib/view.js?v=20261205-064052';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-064052';
-import { makeCar, glowTexture } from './game/style.js?v=20261205-064052';
-import { createFx } from './game/fx.js?v=20261205-064052';
-import * as G from './game/profile.js?v=20261205-064052';
-import * as S from './game/saves.js?v=20261205-064052';
-import * as SN from './game/season.js?v=20261205-064052';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-064052';
-import { createAudio } from './game/audio.js?v=20261205-064052';
+import { setSeed, rng } from './lib/rng.js';
+import { CAR_W, CLASSES } from './lib/models.js';
+import { STEP } from './lib/courses.js';
+import { buildWorld, disposeGroup } from './lib/world.js';
+import { IsoView } from './lib/view.js';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js';
+import { makeCar, glowTexture, FINISHES } from './game/style.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createFx } from './game/fx.js';
+import * as G from './game/profile.js';
+import * as S from './game/saves.js';
+import * as SN from './game/season.js';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js';
+import { createAudio } from './game/audio.js';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -42,6 +43,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.domElement.className = 'world';
 app.prepend(renderer.domElement);
 const scene = new THREE.Scene();
+const envMap = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; // shine for metallic and pearl paint
+scene.environment = envMap;
 const hemi = new THREE.HemisphereLight(0xffffff, 0x5a8a50, 1.6);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.0);
@@ -157,7 +160,7 @@ async function buildField(rivalsOnly = false, roster = null, reverseGrid = false
   for (const racer of r.racers) {
     const car = await makeCar(...racer.model, racer.style || {});
     car.group.scale.setScalar(CAR_W / car.width);
-    car.flame = new THREE.Mesh(flameGeo, flameMat);
+    car.flame = new THREE.Mesh(flameGeo, racer.style && racer.style.flame ? new THREE.MeshBasicMaterial({ color: racer.style.flame, transparent: true, opacity: 0.85 }) : flameMat);
     car.flame.position.z = car.rear; car.flame.visible = false;
     car.group.add(car.flame);
     fx.attachLights(car);
@@ -654,10 +657,15 @@ function renderGarage() {
       + `<div class="row col"><div class="name">Tire compound <small class="muted">for the next race</small></div><div class="chips">${Object.entries(G.COMPOUNDS).map(([k, w]) => btn(w.split(':')[0], 'compound', k, true, up.compound === k ? 'sel' : 'ghost')).join('')}</div><div class="what">${G.COMPOUNDS[up.compound]}</div></div>`;
   } else if (tab === 'style') {
     html = `<div class="row col"><div class="name">Paint</div><div class="swatches">${[...G.PAINTS, ...profile.extraPaints].map((c) => `<button type="button" class="sw ${up.paint === c ? 'sel' : ''}" data-act="paint" data-key="${c}" style="background:${c === 'stock' ? 'conic-gradient(#e5484d,#f5c542,#7fd46a,#3b82f6,#e5484d)' : c}" aria-label="${c === 'stock' ? 'Factory colour' : 'Paint ' + c}"></button>`).join('')}</div></div>`
+      + `<div class="row col"><div class="name">Finish</div><div class="decals">${Object.entries(FINISHES).map(([f, l]) => `<button type="button" class="buy ${(up.finish || 'gloss') === f ? 'sel' : 'ghost'}" data-act="finish" data-key="${f}">${l}</button>`).join('')}</div></div>`
+      + `<div class="row"><div class="info"><div class="name"><span>Tinted windows</span></div><div class="what">Dark glass all round.</div></div>${btn(up.tint ? 'On' : 'Off', 'tint', 0, true, up.tint ? 'sel' : 'ghost')}</div>`
       + `<div class="row"><div class="info"><div class="name"><span>Race number</span><span>${up.number || '–'}</span></div><div class="what">On both doors and the roof. 0 for none.</div></div><div class="numbtns">${btn('−', 'num', -1, true, 'ghost')}${btn('+', 'num', 1, true, 'ghost')}${btn('🎲', 'num', 0, true, 'ghost')}</div></div>`
       + `<div class="row col"><div class="name">Livery</div><div class="decals">${['none', ...Object.keys(G.DECALS)].map((d) => `<button type="button" class="buy ${((up.decal || 'none') === d) ? 'sel' : 'ghost'}" data-act="decal" data-key="${d}">${d === 'none' ? 'None' : G.DECALS[d]}</button>`).join('')}</div>`
       + (up.decal || up.number ? `<div class="swatches">${G.DECAL_COLORS.map((c) => `<button type="button" class="sw ${up.decalColor === c ? 'sel' : ''}" data-act="decalc" data-key="${c}" style="background:${c}" aria-label="Livery colour ${c}"></button>`).join('')}</div>` : '') + `</div>`
-      + modRow('carbonHood') + modRow('carbonRoof') + modRow('glow')
+      + modRow('carbonHood') + modRow('carbonRoof')
+      + (up.aero ? `<div class="row col"><div class="name">Spoiler style</div><div class="decals">${btn('Wing', 'spoilert', 'a', true, (up.spoilerType || 'a') === 'a' ? 'sel' : 'ghost')}${btn('Ducktail', 'spoilert', 'b', true, up.spoilerType === 'b' ? 'sel' : 'ghost')}</div></div>` : '')
+      + `<div class="row col"><div class="name">Boost flame <small class="muted">(Push and surges)</small></div><div class="swatches">${G.FLAMES.map((c) => `<button type="button" class="sw ${(up.flame || G.FLAMES[0]) === c ? 'sel' : ''}" data-act="flame" data-key="${c}" style="background:${c}" aria-label="Flame ${c}"></button>`).join('')}</div></div>`
+      + modRow('glow')
       + (up.glow ? `<div class="row col"><div class="name">Glow colour</div><div class="swatches">${G.GLOWS.map((c) => `<button type="button" class="sw ${up.glowColor === c ? 'sel' : ''}" data-act="glowc" data-key="${c}" style="background:${c}" aria-label="Glow ${c}"></button>`).join('')}</div></div>` : '');
   } else if (tab === 'driver') {
     html = G.DRIVER_SKILLS.map((sk) => statRow(sk.label, sk.what, 0, p.driver[sk.key], G.trainCost(p, sk.key), 'train', sk.key)).join('');
@@ -684,7 +692,7 @@ $('g-rows').addEventListener('click', (e) => {
   const actions = {
     upgrade: () => G.upgrade(p, key), train: () => G.train(p, key), buy: () => G.buyCar(p, key), select: () => G.selectCar(p, key),
     num: () => G.setNumber(p, +key === 0 ? 1 + Math.floor(Math.random() * 99) : ((up2().number || 0) + +key + 100) % 100),
-    decal: () => G.setDecal(p, key), decalc: () => G.setDecalColor(p, key),
+    decal: () => G.setDecal(p, key), decalc: () => G.setDecalColor(p, key), finish: () => G.setFinish(p, key), tint: () => G.setTint(p), spoilert: () => G.setSpoilerType(p, key), flame: () => G.setFlame(p, key),
     mod: () => G.buyMod(p, key), paint: () => G.setPaint(p, key), glowc: () => G.setGlowColor(p, key), compound: () => G.setCompound(p, key),
     skill: () => G.buySkill(p, key), equip: () => G.toggleSkill(p, key) || (toast(`Only ${G.SKILL_SLOTS} skills at once: unequip one first`, 'bad'), true), none: () => true,
   };
@@ -698,6 +706,7 @@ $('g-repair').addEventListener('click', () => { if (G.repair(profile)) { audio.p
 // A small turntable showing the current car, exactly as styled.
 const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(30, 150 / 102, 0.1, 50), car: null, key: null };
 pv.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.renderer.setSize(150, 102, false);
+pv.scene.environment = new THREE.PMREMGenerator(pv.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 pv.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
 const pvSun = new THREE.DirectionalLight(0xffffff, 1.6); pvSun.position.set(3, 5, 4); pv.scene.add(pvSun);
 pv.camera.position.set(0, 2.4, 5.2); pv.camera.lookAt(0, 0.35, 0);

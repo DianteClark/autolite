@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-064052';
-import * as S from './saves.js?v=20261205-064052';
+import { SKILLS } from './sim.js';
+import * as S from './saves.js';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -39,7 +39,7 @@ export const GLOWS = ['#5ed3e0', '#ec4899', '#7fd46a', '#f5c542'];
 export const SKILL_PRICE = { late_brake: 350, inside_line: 450, wall: 400, slip_master: 380, drift_king: 420, zone: 600 };
 export const PRIZE = [300, 220, 160, 120, 90, 70, 50, 40, 30, 20];
 
-const freshCar = () => ({ number: 0, decal: null, decalColor: '#f2f2f5', eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
+const freshCar = () => ({ number: 0, decal: null, decalColor: '#f2f2f5', finish: 'gloss', tint: 0, spoilerType: 'a', flame: '#5ed3e0', eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
 // Driving styles to start a profile with: stats, a signature skill, and a little cash.
 export const ARCHETYPES = {
   balanced: { label: 'All-rounder', what: 'Even stats and $250 more to spend', stats: { rc: 4, ctl: 4, nrv: 4, dft: 3 }, skill: null, cash: 250 },
@@ -91,7 +91,7 @@ export function carStats(p, id = p.current) {
 }
 export function carStyle(p, id = p.current) {
   const c = p.cars[id];
-  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null, number: c.number || 0, decal: c.decal || null, decalColor: c.decalColor || '#f2f2f5' };
+  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null, number: c.number || 0, decal: c.decal || null, decalColor: c.decalColor || '#f2f2f5', finish: c.finish || 'gloss', tint: !!c.tint, spoilerType: c.spoilerType || 'a', flame: c.flame || '#5ed3e0' };
 }
 export function playerEntrant(p) {
   const c = p.cars[p.current];
@@ -120,6 +120,11 @@ export function setPaint(p, paint) { car(p).paint = paint; saveProfile(p); retur
 export function setGlowColor(p, color) { car(p).glowColor = color; saveProfile(p); return true; }
 export const DECALS = { stripes: 'Twin stripes', flames: 'Flames', bolt: 'Lightning', checker: 'Checkers', sakura: 'Sakura', tiger: 'Tiger' };
 export const DECAL_COLORS = ['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0', '#ec4899', '#e5484d'];
+export const FLAMES = ['#5ed3e0', '#f08a3c', '#ec4899', '#7fd46a', '#8b5cf6', '#f2f2f5'];
+export function setFinish(p, f) { car(p).finish = f; saveProfile(p); return true; }
+export function setTint(p) { car(p).tint = car(p).tint ? 0 : 1; saveProfile(p); return true; }
+export function setSpoilerType(p, t) { car(p).spoilerType = t; saveProfile(p); return true; }
+export function setFlame(p, c) { car(p).flame = c; saveProfile(p); return true; }
 export function setNumber(p, n) { car(p).number = Math.max(0, Math.min(99, n | 0)); saveProfile(p); return true; }
 export function setDecal(p, d) { car(p).decal = d === 'none' ? null : d; saveProfile(p); return true; }
 export function setDecalColor(p, c) { car(p).decalColor = c; saveProfile(p); return true; }

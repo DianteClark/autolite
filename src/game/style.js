@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-064052';
+import { loadCar, loadModel } from '../lib/models.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
@@ -28,10 +28,21 @@ function carbonMaterial() {
   carbonMat = new THREE.MeshLambertMaterial({ map: tex });
   return carbonMat;
 }
-function paintMaterial(color) {
-  if (!paintMats.has(color)) paintMats.set(color, new THREE.MeshLambertMaterial({ color: new THREE.Color(color) }));
-  return paintMats.get(color);
+// Paint finishes: gloss (the default), metallic and pearl (shine from the scene's environment
+// light), and matte (flat, a touch darker).
+export const FINISHES = { gloss: 'Gloss', metallic: 'Metallic', pearl: 'Pearl', matte: 'Matte' };
+function paintMaterial(color, finish = 'gloss') {
+  const key = color + finish;
+  if (!paintMats.has(key)) {
+    const c = new THREE.Color(color);
+    paintMats.set(key, finish === 'metallic' ? new THREE.MeshStandardMaterial({ color: c, metalness: 0.75, roughness: 0.28, envMapIntensity: 1.2 })
+      : finish === 'pearl' ? new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.2, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1, iridescence: 0.6, iridescenceIOR: 1.4, envMapIntensity: 1 })
+      : finish === 'matte' ? new THREE.MeshLambertMaterial({ color: c.clone().multiplyScalar(0.82) })
+      : new THREE.MeshLambertMaterial({ color: c }));
+  }
+  return paintMats.get(key);
 }
+const tintMat = new THREE.MeshLambertMaterial({ color: 0x1c1f2a });
 // Soft round glow for underglow and lights.
 export function glowTexture() {
   if (glowTex) return glowTex;
@@ -76,7 +87,8 @@ function analyse(model) {
     // Kenney shades each colour with a little gradient, so group strong colours by hue, not exact value
     const mx = Math.max(r, gg, bl), mn = Math.min(r, gg, bl), sat = mx - mn;
     const glassy = bl > r + 25 && bl > gg - 10 && r > 120; // pale blue windows
-    if (sat < 45 || glassy) { colour[t] = -1; continue; }
+    if (glassy) { colour[t] = -2; continue; }
+    if (sat < 45) { colour[t] = -1; continue; }
     let hue = mx === r ? (gg - bl) / sat : mx === gg ? 2 + (bl - r) / sat : 4 + (r - gg) / sat;
     hue = ((hue * 60) + 360) % 360;
     const key = Math.round(hue / 20) % 18;
@@ -104,23 +116,25 @@ function analyse(model) {
   // rear deck height, for the spoiler
   let deck = bb.min.y + hgt * 0.55;
   for (let t = 0; t < nTri; t++) if (ny[t] > 0.6 && cz[t] < bb.min.z + 0.25 * len) deck = Math.max(deck, cy[t]);
-  const out = { body: new Set(body), hood: new Set(hood), roof: new Set(roof), deck, bb, hasBody: bodyKey !== null };
+  const glass = new Set(); for (let t = 0; t < nTri; t++) if (colour[t] === -2) glass.add(t);
+  const out = { body: new Set(body), hood: new Set(hood), roof: new Set(roof), glass, deck, bb, hasBody: bodyKey !== null };
   analysed.set(model, out);
   return out;
 }
 
-// Geometry with three material groups: 0 stock, 1 paint, 2 carbon.
+// Geometry with four material groups: 0 stock, 1 paint, 2 carbon, 3 tinted glass.
 function styledGeometry(model, style) {
-  const key = model.geo.uuid + JSON.stringify([style.paint, style.carbonHood, style.carbonRoof]);
+  const key = model.geo.uuid + JSON.stringify([style.paint, style.carbonHood, style.carbonRoof, !!style.tint]);
   if (built.has(key)) return built.get(key);
   const info = analyse(model), src = model.geo, nTri = src.attributes.position.count / 3;
   const groupOf = (t) => {
     if (style.carbonHood && info.hood.has(t)) return 2;
     if (style.carbonRoof && info.roof.has(t)) return 2;
     if (style.paint && style.paint !== 'stock' && info.body.has(t)) return 1;
+    if (style.tint && info.glass.has(t)) return 3;
     return 0;
   };
-  const order = [[], [], []];
+  const order = [[], [], [], []];
   for (let t = 0; t < nTri; t++) order[groupOf(t)].push(t);
   const geo = new THREE.BufferGeometry();
   for (const name of Object.keys(src.attributes)) {
@@ -130,8 +144,8 @@ function styledGeometry(model, style) {
     geo.setAttribute(name, new THREE.BufferAttribute(arr, size));
   }
   // carbon panels get flat top-down texture coordinates so the weave tiles across them
-  const start2 = (order[0].length + order[1].length) * 3, pos = geo.attributes.position, uvs = geo.attributes.uv;
-  if (uvs) for (let i = start2; i < pos.count; i++) uvs.setXY(i, pos.getX(i) * 2.2, pos.getZ(i) * 2.2);
+  const start2 = (order[0].length + order[1].length) * 3, end2 = start2 + order[2].length * 3, pos = geo.attributes.position, uvs = geo.attributes.uv;
+  if (uvs) for (let i = start2; i < end2; i++) uvs.setXY(i, pos.getX(i) * 2.2, pos.getZ(i) * 2.2);
   let s = 0;
   order.forEach((list, gi) => { if (list.length) geo.addGroup(s, list.length * 3, gi); s += list.length * 3; });
   geo.computeBoundingBox(); geo.computeBoundingSphere();
@@ -144,25 +158,25 @@ function styledGeometry(model, style) {
 export async function makeCar(kit, name, style = {}) {
   const model = await loadCar(kit, name);
   const group = new THREE.Group();
-  const needsStyle = style.paint && style.paint !== 'stock' || style.carbonHood || style.carbonRoof;
+  const needsStyle = style.paint && style.paint !== 'stock' || style.carbonHood || style.carbonRoof || style.tint;
   let body;
   if (needsStyle) {
     const geo = styledGeometry(model, style);
-    body = new THREE.Mesh(geo, [model.mat, paintMaterial(style.paint === 'stock' ? '#ffffff' : style.paint), carbonMaterial()]);
+    body = new THREE.Mesh(geo, [model.mat, paintMaterial(style.paint === 'stock' ? '#ffffff' : style.paint, style.finish), carbonMaterial(), tintMat]);
   } else body = new THREE.Mesh(model.geo, model.mat);
   body.castShadow = true;
   group.add(body);
   const bb = model.geo.boundingBox;
   if (style.spoiler) {
-    const sp = await loadModel('car', 'debris-spoiler-a');
-    const m = new THREE.Mesh(sp.geo, needsStyle && style.carbonRoof ? carbonMaterial() : sp.mat);
+    const sp = await loadModel('car', style.spoilerType === 'b' ? 'debris-spoiler-b' : 'debris-spoiler-a');
+    const m = new THREE.Mesh(sp.geo, needsStyle && style.carbonRoof ? carbonMaterial() : style.paint && style.paint !== 'stock' ? paintMaterial(style.paint, style.finish) : sp.mat);
     const info = analyse(model);
     m.scale.setScalar(((bb.max.x - bb.min.x) * 0.8) / sp.width);
     m.position.set(0, info.deck - 0.02, bb.min.z + 0.28);
     m.castShadow = true;
     group.add(m);
   }
-  if (style.decal || style.number) addDecals(body, bb, style, group);
+  if (style.decal || style.number) addDecals(model, bb, style, group);
   if (style.glow) {
     const g = new THREE.Mesh(new THREE.PlaneGeometry((bb.max.x - bb.min.x) * 1.9, (bb.max.z - bb.min.z) * 1.35),
       new THREE.MeshBasicMaterial({ map: glowTexture(), color: new THREE.Color(style.glow), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -176,13 +190,13 @@ export async function canRepaint(kit, name) { return analyse(await loadCar(kit, 
 
 // ---- decals: race numbers and liveries, projected onto the body so they wrap its shape ----
 const decalTex = new Map(), decalGeo = new Map();
-function texFor(kind, color, number = 0) {
-  const key = kind + color + number;
+function texFor(kind, color, number = 0, upright = false) {
+  const key = kind + color + number + upright;
   if (decalTex.has(key)) return decalTex.get(key);
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = color; g.strokeStyle = color; g.lineJoin = 'round';
   if (kind === 'number') {
-    c.width = c.height = 256; g.fillStyle = '#f2f2f5'; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
+    c.width = c.height = 256; if (upright) { g.translate(256, 256); g.rotate(Math.PI); } g.fillStyle = '#f2f2f5'; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
     g.lineWidth = 10; g.strokeStyle = '#16171f'; g.stroke();
     g.fillStyle = '#16171f'; g.font = `italic 900 ${number > 9 ? 130 : 160}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(number), 128, 138);
@@ -206,9 +220,21 @@ function texFor(kind, color, number = 0) {
 function decalMat(tex) {
   return new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 }
-function addDecals(body, bb, style, group) {
-  body.updateMatrixWorld(true);
-  const W = bb.max.x - bb.min.x, Lz = bb.max.z - bb.min.z, H = bb.max.y - bb.min.y, cz = (bb.max.z + bb.min.z) / 2, midY = bb.min.y + H * 0.42;
+// Only the painted body panels take decals: never the tyres, glass, lights or trim.
+const bodyOnly = new Map();
+function bodyMesh(model) {
+  if (bodyOnly.has(model)) return bodyOnly.get(model);
+  const info = analyse(model), src = model.geo.attributes, tris = [...info.body];
+  const pos = new Float32Array(tris.length * 9), nor = new Float32Array(tris.length * 9);
+  tris.forEach((t, k) => { for (let v = 0; v < 9; v++) { pos[k * 9 + v] = src.position.array[t * 9 + v]; nor[k * 9 + v] = src.normal.array[t * 9 + v]; } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  const m = new THREE.Mesh(g); m.updateMatrixWorld(true);
+  bodyOnly.set(model, m); return m;
+}
+function addDecals(model, bb, style, group) {
+  if (!analyse(model).hasBody) return;
+  const body = bodyMesh(model);
+  const W = bb.max.x - bb.min.x, Lz = bb.max.z - bb.min.z, H = bb.max.y - bb.min.y, cz = (bb.max.z + bb.min.z) / 2, midY = bb.min.y + H * 0.5;
   const proj = (key, pos, rot, size) => {
     const k = body.geometry.uuid + key;
     if (!decalGeo.has(k)) decalGeo.set(k, new DecalGeometry(body, pos, rot, size));
@@ -221,8 +247,9 @@ function addDecals(body, bb, style, group) {
     add(proj(style.decal + sg, new THREE.Vector3(sg * bb.max.x, midY, cz), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(Lz * 0.9, H * 0.5, W * 0.7)), texFor(style.decal, col));
   }
   if (style.number) {
-    const t = texFor('number', '#fff', style.number), s = Math.min(H * 0.42, Lz * 0.24);
-    for (const sg of [-1, 1]) add(proj('num' + sg, new THREE.Vector3(sg * bb.max.x, midY + H * 0.04, cz + Lz * 0.05), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(s, s, W * 0.5)), t);
-    add(proj('numtop', new THREE.Vector3(0, bb.max.y, cz - Lz * 0.08), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.42, W * 0.42, H * 0.6)), t);
+    const t = texFor('number', '#fff', style.number), s = Math.min(H * 0.34, Lz * 0.2);
+    const open = H < W * 0.85; // open-wheel racers: number on the nose, not the cockpit
+    if (!open) for (const sg of [-1, 1]) add(proj('num' + sg, new THREE.Vector3(sg * bb.max.x, bb.min.y + H * 0.56, cz + Lz * 0.04), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(s, s, W * 0.5)), t);
+    add(proj('numtop' + open, new THREE.Vector3(0, bb.max.y, open ? cz + Lz * 0.3 : cz - Lz * 0.08), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * (open ? 0.3 : 0.42), W * (open ? 0.3 : 0.42), H * (open ? 1.2 : 0.6))), texFor('number', '#fff', style.number, true));
   }
 }
