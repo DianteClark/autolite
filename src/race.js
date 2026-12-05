@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-080209';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-080209';
-import { STEP } from './lib/courses.js?v=20261205-080209';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-080209';
-import { IsoView } from './lib/view.js?v=20261205-080209';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-080209';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-080209';
+import { setSeed, rng } from './lib/rng.js?v=20261205-080447';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-080447';
+import { STEP } from './lib/courses.js?v=20261205-080447';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-080447';
+import { IsoView } from './lib/view.js?v=20261205-080447';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-080447';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-080447';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-080209';
-import * as G from './game/profile.js?v=20261205-080209';
-import * as S from './game/saves.js?v=20261205-080209';
-import * as SN from './game/season.js?v=20261205-080209';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-080209';
-import { createAudio } from './game/audio.js?v=20261205-080209';
+import { createFx } from './game/fx.js?v=20261205-080447';
+import * as G from './game/profile.js?v=20261205-080447';
+import * as S from './game/saves.js?v=20261205-080447';
+import * as SN from './game/season.js?v=20261205-080447';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-080447';
+import { createAudio } from './game/audio.js?v=20261205-080447';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -328,6 +328,13 @@ function wonOn(place) {
   const w = profile.wonOn = profile.wonOn || [];
   if (place === 1 && !player.dnf && courseType && !w.includes(courseType)) w.push(courseType);
   return w.length;
+}
+// The sound bed under a race: crickets at night, birds in green places by day, wind on snow and sand
+function ambienceFor() {
+  if (weather === 'rain') return null; // the rain is loud enough
+  if (weather === 'night') return path.style === 'city' ? null : 'crickets';
+  if (['snow', 'desert'].includes(path.style)) return 'wind';
+  return ['forest', 'lake', 'mountain', 'touge', 'island'].includes(path.style) ? 'birds' : null;
 }
 // Drifting particles in the air: snow, desert dust, falling leaves in the woods, blossom by the lake
 const ambientFor = (st) => (path.autumn || st === 'forest' ? 'leaves' : { snow: 'snow', desert: 'dust', lake: 'petals' }[st] || null);
@@ -1557,6 +1564,7 @@ function loop(now) {
   const real = Math.min(0.05, (now - last) / 1000); last = now;
   const dt = paused ? 0 : real * TIMESCALE * (warp.until > now ? warp.scale : 1) * (ff ? 2.5 : 1);
   if (race && phase === 'attract' && !attractBusy) {
+    audio.ambience(null, real);
     race.step(dt); handleEvents();
     race.racers.forEach(placeCar);
     updateCamera(real);
@@ -1567,6 +1575,7 @@ function loop(now) {
     else if ((phase === 'race' || phase === 'done') && dt > 0) { race.step(dt); handleEvents(); stormCheck(); if (phase === 'race') recordFrame(); }
     if (phase === 'race' && !player.finished && !player.dnf) { audio.engineUpdate(player.v, player.surgeT > 0 || player.pushT > 0); audio.screech(Math.abs(player.drift) > 0.12 && player.v > 5 ? Math.min(1, Math.abs(player.drift) * 2) : 0); }
     else audio.screech(0);
+    audio.ambience(phase === 'race' || phase === 'quali' ? ambienceFor() : null, real);
     if (phase !== 'replay') race.racers.forEach(placeCar);
     const pg = looks.get(player).group;
     playerRing.position.set(pg.position.x, roadY(player.d) + 0.03, pg.position.z);

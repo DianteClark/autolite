@@ -139,6 +139,37 @@ export function createAudio() {
     const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.5; lg.gain.value = vol * 0.35; lfo.connect(lg); lg.connect(g.gain); lfo.start(t); lfo.stop(t + secs);
     src.connect(f); f.connect(g); g.connect(sfxBus); src.start(t); src.stop(t + secs);
   }
+  // ---- ambience: a soft bed under the race (birds, crickets, wind), called every frame ----
+  let ambKind = null, ambT = 0, wind = null;
+  function ambience(kind, dt) {
+    if (!ctx) return;
+    if (kind !== ambKind) { // wind is a steady bed; the rest are one-shots
+      ambKind = kind;
+      if (wind) { wind.g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); wind.src.stop(ctx.currentTime + 2); wind = null; }
+      if (kind === 'wind') {
+        const src = ctx.createBufferSource(); src.buffer = noiseBuffer(); src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; const g = ctx.createGain(); g.gain.value = 0;
+        const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.13; lg.gain.value = 180; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
+        src.connect(f); f.connect(g); g.connect(sfxBus); src.start(); g.gain.setTargetAtTime(0.05, ctx.currentTime, 1.5); wind = { src, g };
+      }
+    }
+    if (kind !== 'birds' && kind !== 'crickets') return;
+    ambT -= dt; if (ambT > 0) return;
+    const t = ctx.currentTime;
+    if (kind === 'birds') { // a two- or three-note chirp, somewhere off to one side
+      ambT = 1.5 + Math.random() * 4;
+      const o = ctx.createOscillator(), g = ctx.createGain(), pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8;
+      const base = 2400 + Math.random() * 1600, n = 2 + Math.floor(Math.random() * 2);
+      g.gain.setValueAtTime(0, t);
+      for (let k = 0; k < n; k++) { const s = t + k * 0.11; o.frequency.setValueAtTime(base * (1 + k * 0.12), s); o.frequency.exponentialRampToValueAtTime(base * (1.35 + k * 0.1), s + 0.07); g.gain.linearRampToValueAtTime(0.025, s + 0.01); g.gain.linearRampToValueAtTime(0, s + 0.08); }
+      o.connect(g); g.connect(pan); pan.connect(sfxBus); o.start(t); o.stop(t + n * 0.11 + 0.1);
+    } else { // crickets: a quick pulsed trill
+      ambT = 0.7 + Math.random() * 1.2;
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 4300 + Math.random() * 500;
+      g.gain.setValueAtTime(0, t); for (let k = 0; k < 4; k++) { g.gain.linearRampToValueAtTime(0.012, t + k * 0.05 + 0.01); g.gain.linearRampToValueAtTime(0, t + k * 0.05 + 0.035); }
+      o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.25);
+    }
+  }
   // ---- music ----
   function music(name) {
     if (songName === name) return;
@@ -212,5 +243,5 @@ export function createAudio() {
 
   // pause everything while the page is hidden (phone locked, app switched)
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
-  return { unlock, play, beep, music, setVolumes, engineOn, engineOff, engineUpdate, screech, whoosh, cheer, get unlocked() { return !!ctx; } };
+  return { unlock, play, beep, music, ambience, setVolumes, engineOn, engineOff, engineUpdate, screech, whoosh, cheer, get unlocked() { return !!ctx; } };
 }
