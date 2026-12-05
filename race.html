@@ -38,7 +38,7 @@
   #hud .row > div:first-child { white-space: nowrap; }
   #lapbox { min-width: 0; flex: 1; } #speed { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #speed { font-size: 12px; color: #F2F2F5; font-variant-numeric: tabular-nums; }
-  #field { font-size: 14px; color: #A3A7B7; }
+  #field { font-size: 14px; color: #A3A7B7; } #field.ahead { color: #7FD46A; }
   #lap { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; color: #A3A7B7; }
   .track { height: 6px; background: #343745; border-radius: 3px; overflow: hidden; }
   .strip { position: relative; height: 10px; overflow: visible; background: #343745; }
@@ -399,6 +399,7 @@
     </label>
   </div>
   <div class="grid"><button id="start" class="go alt" type="button">Quick race</button><button id="qduel" class="go alt" type="button">⚔ Quick duel</button></div>
+  <div class="grid"><button id="trial" class="go alt" type="button">⏱ Time trial</button><button id="ghostcode" class="go alt" type="button">👻 Ghost code</button></div>
   </details>
 
 </div>
@@ -600,6 +601,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-153044"></script>
+<script type="module" src="src/race.js?v=20261205-153652"></script>
 </body>
 </html>
