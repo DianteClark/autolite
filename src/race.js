@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-065739';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-065739';
-import { STEP } from './lib/courses.js?v=20261205-065739';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-065739';
-import { IsoView } from './lib/view.js?v=20261205-065739';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-065739';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-065739';
+import { setSeed, rng } from './lib/rng.js?v=20261205-065924';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-065924';
+import { STEP } from './lib/courses.js?v=20261205-065924';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-065924';
+import { IsoView } from './lib/view.js?v=20261205-065924';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-065924';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-065924';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-065739';
-import * as G from './game/profile.js?v=20261205-065739';
-import * as S from './game/saves.js?v=20261205-065739';
-import * as SN from './game/season.js?v=20261205-065739';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-065739';
-import { createAudio } from './game/audio.js?v=20261205-065739';
+import { createFx } from './game/fx.js?v=20261205-065924';
+import * as G from './game/profile.js?v=20261205-065924';
+import * as S from './game/saves.js?v=20261205-065924';
+import * as SN from './game/season.js?v=20261205-065924';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-065924';
+import { createAudio } from './game/audio.js?v=20261205-065924';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -720,12 +720,19 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 $('g-repair').addEventListener('click', () => { if (G.repair(profile)) { audio.play('coin', { volume: 0.6 }); renderGarage(); } else if (G.repairCost(profile)) { toast('Not enough cash', 'bad'); audio.play('error', { volume: 0.6 }); } });
 
 // A small turntable showing the current car, exactly as styled.
-const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(30, 150 / 102, 0.1, 50), car: null, key: null };
-pv.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.renderer.setSize(150, 102, false);
+const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(26, 2, 0.1, 50), car: null, key: null, spin: 0.6, drag: null };
+pv.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+function sizePreview() { const w = $('preview').clientWidth || 340; pv.renderer.setSize(w, 170, false); pv.camera.aspect = w / 170; pv.camera.updateProjectionMatrix(); }
+// a turntable: a lit disc under the car
+{ const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 10, 64, 64, 64); gr.addColorStop(0, '#5ED3E0aa'); gr.addColorStop(0.55, '#5ED3E033'); gr.addColorStop(1, '#5ED3E000'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.7, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); disc.position.y = -0.28; pv.scene.add(disc); }
+$('preview').addEventListener('pointerdown', (e) => { pv.drag = e.clientX; $('preview').setPointerCapture(e.pointerId); });
+$('preview').addEventListener('pointermove', (e) => { if (pv.drag === null || !pv.car) return; pv.car.group.rotation.y += (e.clientX - pv.drag) * 0.012; pv.spin = (e.clientX - pv.drag) * 0.6; pv.drag = e.clientX; });
+$('preview').addEventListener('pointerup', () => { pv.drag = null; });
 pv.scene.environment = new THREE.PMREMGenerator(pv.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 pv.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
 const pvSun = new THREE.DirectionalLight(0xffffff, 1.6); pvSun.position.set(3, 5, 4); pv.scene.add(pvSun);
-pv.camera.position.set(0, 2.4, 5.2); pv.camera.lookAt(0, 0.35, 0);
+pv.camera.position.set(0, 1.9, 5.4); pv.camera.lookAt(0, 0.1, 0);
 async function showPreview() {
   const id = profile.current, style = G.carStyle(profile), key = id + JSON.stringify(style);
   if (pv.key === key) return;
@@ -747,7 +754,7 @@ function show(id) {
   screen = id || 'race';
   if (!['results', 'quali', 'race'].includes(screen)) { setClass('hud', 'hidden', true); setClass('controls', 'hidden', true); setClass('minimap', 'hidden', true); setClass('ticker', 'hidden', true); }
   for (const s of SCREENS) setClass(s, 'hidden', s !== id);
-  if (id === 'garage') { renderGarage(); renderSeasonCard(); $('g-name').textContent = profile.driver.name; }
+  if (id === 'garage') { renderGarage(); renderSeasonCard(); $('g-name').textContent = profile.driver.name; requestAnimationFrame(sizePreview); }
   measure();
 }
 let finalLapShown = false, nemesisMoments = 0, raceSize = 'm';
@@ -935,6 +942,14 @@ function countUp(el, to) {
   requestAnimationFrame(tick);
 }
 $('start').addEventListener('click', () => newRace());
+// A one-off duel against a random rival, outside any season, on the course picked above.
+$('qduel').addEventListener('click', () => {
+  const [lo, hi] = G.rivalRange(profile), roll = () => Math.round(lo + rng() * (hi - lo));
+  const name = pick(SN.RIVAL_NAMES.filter((n) => n !== profile.driver.name)), model = pick(CLASSES.sport), [drive, weight] = RIVAL_CARS[model[1]] || ['rwd', 1150];
+  const rival = { name, model, drive, weight, rc: roll(), ctl: roll(), nrv: roll(), dft: roll(), eng: roll(), grip: roll(), arm: roll(), skills: rng() < 0.5 ? [pick(Object.keys(SKILLS))] : [], persona: SN.randomPersona(),
+    style: { paint: pick(G.PAINTS.slice(1)), number: 2 + Math.floor(rng() * 97), decal: pick(Object.keys(G.DECALS)), decalColor: pick(G.DECAL_COLORS) } };
+  showStory([[name, pick(['You. Me. One road.', 'Heard you think you\'re fast.', 'Let\'s settle this.'])]], () => startDuel({ rival, course: $('course').value, kind: 'duel' }));
+});
 $('again').addEventListener('click', () => {
   if (!offer) return newRace();
   if (offer.daily) return openGarage();
@@ -1511,7 +1526,10 @@ function loop(now) {
     fx.update(dt, race.racers, looks, roadY(player ? player.d : 0), view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
   } else view.update(real);
   renderer.render(scene, view.camera);
-  if (screen === 'garage' && pv.car) { pv.car.group.rotation.y += real * 0.8; pv.renderer.render(pv.scene, pv.camera); }
+  if (screen === 'garage' && pv.car) {
+    if (pv.drag === null) { pv.spin += (0.6 - pv.spin) * Math.min(1, real * 1.5); pv.car.group.rotation.y += real * pv.spin; }
+    pv.renderer.render(pv.scene, pv.camera);
+  }
   requestAnimationFrame(loop);
 }
 $('build').textContent = 'Build ' + BUILD;

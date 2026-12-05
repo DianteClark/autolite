@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-065739';
-import * as S from './saves.js?v=20261205-065739';
+import { SKILLS } from './sim.js?v=20261205-065924';
+import * as S from './saves.js?v=20261205-065924';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -136,7 +136,8 @@ export function setDecalColor(p, c) { car(p).decalColor = c; saveProfile(p); ret
 export function setCompound(p, compound) { car(p).compound = compound; saveProfile(p); return true; }
 export function buyCar(p, id) {
   if (p.cars[id] || !spend(p, CARS[id].price)) return false;
-  p.cars[id] = freshCar(); p.current = id; saveProfile(p); return true;
+  const prev = p.cars[p.current] || {}; // your number and livery follow you to the new car
+  p.cars[id] = { ...freshCar(), number: prev.number || 0, decal: prev.decal || null, decalColor: prev.decalColor || '#f2f2f5' }; p.current = id; saveProfile(p); return true;
 }
 export function selectCar(p, id) { if (!p.cars[id]) return false; p.current = id; saveProfile(p); return true; }
 export function buySkill(p, id) {

@@ -113,7 +113,9 @@
   .ghead { display: flex; justify-content: space-between; align-items: center; }
   .cash { font-size: 26px; font-weight: 900; color: #7FD46A; }
   .muted { color: #A3A7B7; } .small { font-size: 12px; }
-  #preview { width: 150px; height: 102px; }
+  .showroom { position: relative; margin: -4px -6px 0; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at 50% 85%, #3a3d4c 0%, #1b1d26 70%); }
+  #preview { width: 100%; height: 170px; display: block; touch-action: none; }
+  .showroom .hint { position: absolute; right: 10px; bottom: 6px; font-size: 10px; color: #A3A7B7; letter-spacing: 1px; text-transform: uppercase; }
   .carline h1 { font-size: 20px; } .carline p { font-size: 13px; margin-top: 2px; }
   .dmgline { display: flex; gap: 10px; align-items: center; } .grow { flex: 1; display: flex; flex-direction: column; gap: 4px; }
   .dmg { height: 100%; background: #E5484D; }
@@ -356,8 +358,8 @@
   <div class="topbar"><button id="g-back" class="iconbtn" type="button" aria-label="Back to menu">‹ Menu</button><span id="g-name" class="who"></span></div>
   <div class="ghead">
     <div><div id="g-cash" class="cash"></div><div id="g-record" class="muted"></div></div>
-    <canvas id="preview" width="220" height="150" aria-label="Your car"></canvas>
   </div>
+  <div class="showroom"><canvas id="preview" aria-label="Your car: drag to turn it"></canvas><span class="hint">drag to spin</span></div>
   <div class="carline">
     <div><h1 id="g-car"></h1><p id="g-blurb"></p></div>
   </div>
@@ -387,7 +389,7 @@
       <select id="weather"><option value="clear">Clear</option><option value="dusk">Sunset</option><option value="rain">Rain</option><option value="night">Night</option><option value="random">Surprise me</option></select>
     </label>
   </div>
-  <button id="start" class="go alt" type="button">Quick race</button>
+  <div class="grid"><button id="start" class="go alt" type="button">Quick race</button><button id="qduel" class="go alt" type="button">⚔ Quick duel</button></div>
   </details>
 
 </div>
@@ -582,6 +584,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-065739"></script>
+<script type="module" src="src/race.js?v=20261205-065924"></script>
 </body>
 </html>
