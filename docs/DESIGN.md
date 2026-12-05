@@ -15,7 +15,7 @@ running behind every menu.
 - **Settings**: music and sound volume, engine sound, vibration, shadows, and *Erase all data*
   (type ERASE to confirm) which deletes every profile and setting on the device.
 - **Sound**: menu and race music are synthesised in the browser; Kenney sound effects for
-  taps, buying, passes, failed passes, nitro, skills, wrecks and the finish; an engine note
+  taps, buying, passes, failed passes, push, skills, wrecks and the finish; an engine note
   that follows your speed. On iPhone, the silent switch mutes it.
 
 **Race actions.** One big action button changes with the moment:
@@ -25,14 +25,14 @@ running behind every menu.
   2.5 s and odds against them jump +20%. Pressure also adds up to +10% on its own.
 - **Block** (red, pulsing, 1.6 s timer) when a rival attacks you: tap to shut the door
   (−25% minus your Nerve on their odds). Blocks and defends are counted for medals and contracts.
-- **Push** (cyan) on a clear road: +7% top speed and +5% grip for 4 s, triple tire wear,
-  9 s recharge.
-- **Nitro refills**: drifting, slipstreaming and passing fill the cyan line under Nitro;
-  full = +1 nitro (up to 3 plus turbo).
+- **Push** (cyan) on a clear road: +12% top speed and +7% grip for 4 s, triple tire wear,
+  7 s recharge.
+- **Pace** (no nitro, as in MF Ghost: it's all the car and the driver): Save (−3% speed, half
+  the tire wear), Steady, or Attack (+3% speed, 1.7× wear). Rivals manage their tires too.
 
 **Race extras.** Minimap, commentary ticker (two callers), rival chatter in character
 (Aggressive, Defensive, Clean, Showboat, Ace), comic pop-ups (PASS, combos, RATTLED, DENIED,
-DRIFT 12 m, +1 NITRO, FASTEST LAP), pass combos worth cash, fastest-lap bonus, photo-finish
+DRIFT 12 m, AIR!, FASTEST LAP), pass combos worth cash, fastest-lap bonus, photo-finish
 slow motion, FINAL LAP banner, pause menu, fast-forward (switches itself off when action
 comes), first-time tips, sunset weather, street lamps that light up at night and dusk,
 guardrails on the outside of bends, hairpin warning signs, denser roadside scenery,
@@ -42,7 +42,38 @@ scaled to real-car figures, in km/h or mph.
 **Medals** (14 one-off achievements with cash rewards) and a **daily challenge** (the same
 course, twist and rivals for everyone each day, paid once per day for the top 3).
 
-**Seasons (the roguelite run).** From the garage, *Start a season*: five rounds against the
+**Courses with hills.** Every road course climbs and falls (mountain and snow passes most,
+the lake least); climbs cost speed by power-to-weight, descents give a little back, and cars
+pitch with the slope. The land is a height grid that meets the road and rises away from it
+(canyon walls in the desert, hillsides in the mountains). Where the road leaves the ground there
+are bridge pillars; the desert canyon and seaside highway have a **broken-bridge jump** over a
+ravine (cars fly, land with sparks); the mountain, snow pass and city have a **tunnel** (an
+open gallery so you can still see the cars). New places: **snow pass** (ice: less grip, longer
+drifts), **desert canyon** (sand: tires wear 30% faster), **city expressway** (night, towers,
+an elevated viaduct).
+
+**Drivers.** Every profile is one driver you build up. At creation you pick a look (an
+anime-style portrait drawn in code: hair, eyes, extras) and a driving style: All-rounder,
+Racecraft, Drifter, Brawler or Technician, each with its own stats and signature skill.
+Rivals have portraits too, shown in cut-ins, lists and story scenes.
+
+**Cars.** Paint, carbon hood and roof, spoiler, underglow, and now a **race number** (doors and
+roof) and a **livery** (twin stripes, flames, lightning, checkers, sakura, tiger) in six colours,
+projected onto the body. Turbo gives harder acceleration and a little top speed.
+
+**Seasons (the roguelite run).** A season is a **branching map** of ten steps: race, pit stop,
+race … the final race, then a **nemesis duel**. Each step has 2–3 nodes linked to the next, so
+the road you pick decides what you meet: races (course + twist), pit shops, events, rest stops
+(repair, +1 reroll) and **duels** (1-on-1: one run chasing, one leading; the chaser wins a run by
+getting past, the leader by finishing 1 s clear; level after two runs goes to sudden death).
+Story scenes before races and duels: the nemesis and rivals talk, and rivals **remember**: rattle
+or block one three times and they hold a grudge (more aggressive, marked 😠). **Boons** now
+include cursed ones (Glass Cannon, Hothead, Hungry Tires, All-In: big upside, real cost) and
+**combos** (Apex Predator, Rocket Run, Silk Hands, Torque Monster, Berserker …) when two boons
+pair up. After your first title, **Heat** levels 1–5 make seasons harder for more Fame and cash.
+**Highlights:** after a race, replay your best moment in slow motion, and share a result card.
+
+**Older season notes.** From the garage, *Start a season*: five rounds against the
 same nine rivals, led by a **nemesis** (a named ace with a title, a signature skill, a magenta
 cut-in and lines when they pass you or you pass them). Before each round you pick one of two
 **route cards**: a course plus a twist (Big Purse ×2 prize, Grudge Match: beat the nemesis
@@ -50,7 +81,7 @@ for $250 but they get +1 everything, Reverse Grid, Sprint, Endurance, Storm: rai
 points, Midnight Run: night and +50% prize). The final always offers a Grudge Match.
 Points 25-18-15-12-10-8-6-4-2-1. Each round has a **cut**: top 8, then 7, 6, 5; miss it or
 wreck and the season ends. Make it and you **draft a boon** (1 of 3, run-only, some stack):
-Spare Bottle (+1 nitro), Gambler's Spirit (+1 Risk), Late Apex / Full Throttle (+8% overtakes
+Short Gears (Turbo +1), Gambler's Spirit (+1 Risk), Late Apex / Full Throttle (+8% overtakes
 in bends / on straights), Tuned Ignition, Sticky Rubber, Roll Cage, Iron Nerves, Ghost Line,
 Tire Whisperer, Crowd Favourite (+40% prize), Pit Crew (repairs), Borrowed Technique (a
 skill for the season). Rivals sharpen a little every round. Cash, cars and upgrades always
@@ -66,7 +97,7 @@ the rain arrives on the final lap. A *FINAL LAP* banner marks the last lap.
 **Qualifying and the rolling start** (as in MF Ghost). Before each race every car runs one
 flying lap alone on the same speed model as the race, with a little driver inconsistency
 (less with more Control). The fastest starts at the front. The field then rolls off single
-file behind the start line at pace (about 32 km/h on the speedo), with no passing, nitro or
+file behind the start line at pace (about 32 km/h on the speedo), with no passing, Push or
 Risk. When the last car crosses the line it goes green and everyone is off. Courses are about
 35% longer to make room for this.
 
@@ -85,7 +116,7 @@ any straight stretch of 25 m widens to a passing place.
 
 `race.html` plays one race: 10 cars on a generated public-road course (mountain pass, lake,
 island coast, seaside highway, or a race circuit). Cars drive themselves; the player taps
-**Overtake** when stuck behind someone, and has 2 **Nitro** boosts and 1 **Risk** boost.
+**Overtake** when stuck behind someone, **Push** on a clear road, **Pace** for tires and 1 **Risk** boost.
 Overtake odds use the formula below. Damage, laps, results and prize money work.
 
 Between races you're in the **garage** (saved in the browser):
@@ -112,7 +143,7 @@ There is no fuel: every car always has enough for the race.
 - **Spoiler**: +5% cornering grip, -3% top speed.
 - **Tires**: Soft (+1.5 grip, wears ~70% per race), Medium, Hard (-1 grip, ~18%). Worn tires
   lose up to 3 grip. Chosen in the garage before each race; shown in the HUD.
-- **Turbo**: +1 nitro charge per level (two levels).
+- **Turbo**: harder acceleration out of bends and a little top speed per level (two levels).
 - **Weather**: rain costs everyone 2 grip and 5% overtake odds and makes contact hurt more;
   night is dark, with headlights and brake lights.
 - **Contact**: a failed overtake throws sparks and damages both cars (the attacker more).
@@ -124,7 +155,7 @@ There is no fuel: every car always has enough for the race.
 | Late Braker | +12% to overtakes into a bend | you try a pass into a bend |
 | Inside Line | squeezes past on tighter roads, +5% in bends | you take a gap others couldn't |
 | The Wall | rivals have -12% trying to pass you | someone tries to pass you |
-| Slipstream Master | stronger tow; 3 s of draft earns a nitro | the nitro is earned |
+| Slipstream Master | stronger tow; 3 s of draft fires a 3 s surge | the surge fires |
 | Drift King | +2 drift ability | a big drift starts |
 | In The Zone | once, on the last lap when stuck: every stat +2 for 6 s | it fires |
 
@@ -133,7 +164,7 @@ Rivals carry skills too (more often as you progress), and theirs cut in when use
 ### Big moments
 
 Cut-in banners for skills, slow motion when you're side by side with someone for over a second
-("battle") and for photo finishes, sparks on contact, speed lines during nitro and the Zone.
+("battle") and for photo finishes, sparks on contact, speed lines during Push, surges and the Zone.
 
 ### Style (cosmetic)
 
@@ -146,7 +177,7 @@ and elevation on mountain roads.
 Overtaking needs room: the car being passed moves over, so a pass needs the road to stay about
 two cars wide for the next ~14 m (three wide if someone is alongside). Every straight of 25 m or
 more is widened into a passing place, and the start is on the widest straight. The button says
-how far the next passing place is. Nitro from close behind becomes an overtake attempt (+15%);
+how far the next passing place is. (Nitro was removed: racing is about the car and the driver.)
 tucked in behind someone on a straight you get a slipstream (+6% speed).
 
 Courses are public roads, not race tracks: widths drift between one lane and about 3.5 cars,
@@ -158,7 +189,7 @@ driver between legs; the race runs itself, and you step in with a few timed taps
 ## Run structure
 
 1. Pick a driver (each has a perk and a chassis).
-2. Race a leg. The car drives itself; you tap Overtake, Nitro or Risk.
+2. Race a leg. The car drives itself; you tap Overtake, Push, Pace or Risk.
 3. Earn cash from your finishing place.
 4. Pit stop: repair, buy tires and parts.
 5. Repeat for each leg: Summer → Desert → Winter → Highway (boss leg).

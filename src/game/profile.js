@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-054317';
-import * as S from './saves.js?v=20261205-054317';
+import { SKILLS } from './sim.js?v=20261205-055927';
+import * as S from './saves.js?v=20261205-055927';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -39,14 +39,25 @@ export const GLOWS = ['#5ed3e0', '#ec4899', '#7fd46a', '#f5c542'];
 export const SKILL_PRICE = { late_brake: 350, inside_line: 450, wall: 400, slip_master: 380, drift_king: 420, zone: 600 };
 export const PRIZE = [300, 220, 160, 120, 90, 70, 50, 40, 30, 20];
 
-const freshCar = () => ({ eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
-function fresh(name = 'Driver') {
+const freshCar = () => ({ number: 0, decal: null, decalColor: '#f2f2f5', eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
+// Driving styles to start a profile with: stats, a signature skill, and a little cash.
+export const ARCHETYPES = {
+  balanced: { label: 'All-rounder', what: 'Even stats and $250 more to spend', stats: { rc: 4, ctl: 4, nrv: 4, dft: 3 }, skill: null, cash: 250 },
+  racer: { label: 'Racecraft', what: 'Reads the race: Racecraft 6, starts with Slipstream Master', stats: { rc: 6, ctl: 4, nrv: 3, dft: 2 }, skill: 'slip_master', cash: 0 },
+  drifter: { label: 'Drifter', what: 'Lives sideways: Drift 6, starts with Drift King', stats: { rc: 3, ctl: 4, nrv: 3, dft: 6 }, skill: 'drift_king', cash: 0 },
+  brawler: { label: 'Brawler', what: 'Never backs down: Nerve 6, starts with Late Braker', stats: { rc: 4, ctl: 3, nrv: 6, dft: 2 }, skill: 'late_brake', cash: 0 },
+  tactician: { label: 'Technician', what: 'Clean and precise: Control 6, starts with Inside Line', stats: { rc: 4, ctl: 6, nrv: 3, dft: 2 }, skill: 'inside_line', cash: 0 },
+};
+function fresh(name = 'Driver', style = 'balanced', look = null) {
+  const A = ARCHETYPES[style] || ARCHETYPES.balanced;
+  const car = freshCar(); car.number = 2 + Math.floor(Math.random() * 97);
   return {
-    cash: 400, races: 0, wins: 0, podiums: 0, fame: 0, seasons: 0, titles: 0, season: null, medals: [], daily: '', extraPaints: [],
-    driver: { name: S.cleanName(name) || 'Driver', rc: 4, ctl: 4, nrv: 4, dft: 3 },
-    skills: { owned: [], equipped: [] },
+    style, look,
+    cash: 400 + A.cash, races: 0, wins: 0, podiums: 0, fame: 0, seasons: 0, titles: 0, season: null, medals: [], daily: '', extraPaints: [],
+    driver: { name: S.cleanName(name) || 'Driver', ...A.stats },
+    skills: { owned: A.skill ? [A.skill] : [], equipped: A.skill ? [A.skill] : [] },
     current: 'hatchback-sports',
-    cars: { 'hatchback-sports': freshCar() },
+    cars: { 'hatchback-sports': car },
   };
 }
 // Older saves are filled in with anything added since.
@@ -55,13 +66,15 @@ function upgradeSave(p) {
   p.skills = p.skills || { owned: [], equipped: [] };
   p.fame = p.fame || 0; p.seasons = p.seasons || 0; p.titles = p.titles || 0; if (p.season === undefined) p.season = null;
   p.medals = p.medals || []; p.daily = p.daily || ''; p.extraPaints = p.extraPaints || [];
+  if (p.season && !p.season.map) p.season = null; // seasons from before the season map can't continue
+  if (p.season) for (const id of Object.keys(p.season.perks)) if (id === 'bottle') { p.season.perks.launch = p.season.perks.bottle; delete p.season.perks.bottle; }
   for (const id of Object.keys(p.cars)) p.cars[id] = { ...freshCar(), ...p.cars[id] };
   return p;
 }
 // The profile being played, or null if there isn't one yet.
 export function loadProfile() { const p = S.activeProfile(); return p ? upgradeSave(p) : null; }
 export function saveProfile(p) { S.putProfile(p); }
-export function createProfile(name) { return S.addProfile(fresh(name)); }
+export function createProfile(name, style, look) { return S.addProfile(fresh(name, style, look)); }
 // Turn a transfer code into a new profile on this device (throws with a readable message).
 export function importProfile(code) { return S.addProfile(upgradeSave(S.decodeSave(code))); }
 export const transferCode = (p) => S.encodeSave(p);
@@ -78,7 +91,7 @@ export function carStats(p, id = p.current) {
 }
 export function carStyle(p, id = p.current) {
   const c = p.cars[id];
-  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null };
+  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null, number: c.number || 0, decal: c.decal || null, decalColor: c.decalColor || '#f2f2f5' };
 }
 export function playerEntrant(p) {
   const c = p.cars[p.current];
@@ -105,6 +118,11 @@ export function repair(p) { const c = repairCost(p); if (!c || !spend(p, c)) ret
 export function buyMod(p, mod) { if (!spend(p, modCost(p, mod))) return false; car(p)[mod] = (car(p)[mod] || 0) + 1; saveProfile(p); return true; }
 export function setPaint(p, paint) { car(p).paint = paint; saveProfile(p); return true; }
 export function setGlowColor(p, color) { car(p).glowColor = color; saveProfile(p); return true; }
+export const DECALS = { stripes: 'Twin stripes', flames: 'Flames', bolt: 'Lightning', checker: 'Checkers', sakura: 'Sakura', tiger: 'Tiger' };
+export const DECAL_COLORS = ['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0', '#ec4899', '#e5484d'];
+export function setNumber(p, n) { car(p).number = Math.max(0, Math.min(99, n | 0)); saveProfile(p); return true; }
+export function setDecal(p, d) { car(p).decal = d === 'none' ? null : d; saveProfile(p); return true; }
+export function setDecalColor(p, c) { car(p).decalColor = c; saveProfile(p); return true; }
 export function setCompound(p, compound) { car(p).compound = compound; saveProfile(p); return true; }
 export function buyCar(p, id) {
   if (p.cars[id] || !spend(p, CARS[id].price)) return false;

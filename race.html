@@ -232,13 +232,42 @@
   #s-deal { color: #5ED3E0; }
   .persona { font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #A3A7B7; margin-left: 6px; }
   #g-go { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 16px #16171F; }
+  .seasonmap { position: relative; width: 100%; }
+  .seasonmap svg { width: 100%; height: auto; display: block; }
+  .seasonmap .node { cursor: pointer; }
+  .seasonmap .avail circle.ring { animation: pulse 1.1s ease-in-out infinite; }
+  #s-pick .card { margin-top: 8px; } #s-pick .go { margin-top: 8px; }
+  .syn { color: #EC4899; font-weight: 700; }
+  .numbtns { display: flex; gap: 6px; } .numbtns .buy { min-width: 40px; padding: 0 10px; }
+  .decals { display: flex; flex-wrap: wrap; gap: 6px; } .decals .buy { height: 34px; font-size: 13px; padding: 0 10px; }
+  .nemrow { display: flex; gap: 12px; align-items: center; } .nemrow svg { border-radius: 12px; flex-shrink: 0; }
+  .card.curse { border-color: #E5484D88; background: linear-gradient(135deg, #3a1c20, #23252F 60%); } .card.curse .tw { color: #F0646C; }
+  .chip.curse { background: #E5484D22; color: #F0646C; }
+  .vs { display: flex; align-items: center; justify-content: center; gap: 14px; font-weight: 900; font-style: italic; font-size: 22px; color: #EC4899; }
+  .vs svg { width: 76px; height: 76px; border-radius: 14px; } .vs .score { font-size: 30px; color: #F2F2F5; }
+  #story { position: absolute; left: 10px; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 9; display: flex; align-items: flex-end; gap: 10px; cursor: pointer; }
+  #story .face svg { width: 110px; height: 110px; border-radius: 16px; box-shadow: 0 8px 20px #0009; }
+  #story .bubble { flex: 1; background: #F2F2F5; color: #16171F; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 8px 20px #0009; font-size: 15px; line-height: 1.4; min-height: 70px; }
+  #story .bubble b { color: #EC4899; font-style: italic; letter-spacing: 1px; text-transform: uppercase; font-size: 13px; } #story .bubble small { color: #888; font-size: 11px; align-self: flex-end; }
+  #story { animation: fadeUp 0.25s both; }
+  #cut-face { position: absolute; left: 18px; top: -14px; } #cut-face svg { width: 74px; height: 74px; border-radius: 12px; box-shadow: 0 4px 12px #0008; transform: skewX(14deg); }
+  #cutin.hasface .slab { padding-left: 104px !important; }
+  .lookrow { display: flex; gap: 12px; align-items: center; } .bigface svg { width: 96px; height: 96px; border-radius: 16px; } .lookbtns { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .styles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .styles .card { padding: 8px 10px; } .styles .card.sel { border-color: #F5C542; background: #2b2a22; } .styles .card b { font-size: 14px; } .styles .card small { font-size: 11px; }
+  .face-sm svg { width: 26px; height: 26px; border-radius: 6px; vertical-align: middle; margin-right: 6px; }
+  .avatar svg { width: 100%; height: 100%; border-radius: 50%; } .avatar.pic { background: none !important; padding: 0; overflow: hidden; }
+  #replaybar { position: absolute; inset: 0; pointer-events: none; z-index: 6; display: flex; flex-direction: column; justify-content: space-between; }
+  #replaybar::before, #replaybar::after { content: ''; height: 13%; background: #000; }
+  #replaybar span { position: absolute; top: 15%; left: 14px; font-weight: 900; font-style: italic; color: #EC4899; letter-spacing: 3px; font-size: 18px; text-shadow: 0 2px 0 #000; animation: pulse 1s infinite; }
   .chip { display: inline-block; padding: 5px 9px; border-radius: 999px; background: #F5C54222; color: #F5C542; font-size: 12px; font-weight: 700; margin: 0 6px 6px 0; }
   .rewards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .rewards div { background: #23252F; border-radius: 8px; padding: 10px; text-align: center; font-size: 12px; color: #A3A7B7; }
   .rewards b { display: block; font-size: 20px; color: #F2F2F5; }
   .seasoncard { border-radius: 10px; padding: 10px 12px; background: #23252F; border: 2px solid #5ED3E055; font-size: 13px; color: #A3A7B7; } .seasoncard b { color: #F2F2F5; }
   details#quick summary { cursor: pointer; font-weight: 700; color: #A3A7B7; padding: 6px 2px; }
   details#quick[open] { display: flex; flex-direction: column; gap: 10px; }
-  #season, #draft, #send { top: calc(12px + env(safe-area-inset-top)); overflow-y: auto; }
+  #season, #draft, #send, #pit, #heat, #duelres { top: calc(12px + env(safe-area-inset-top)); overflow-y: auto; }
+  #duelres, #heat { top: auto; }
   #draft, #send { top: auto; }
   #count.banner { font-size: 46px; font-style: italic; letter-spacing: 2px; color: #EC4899; text-shadow: 0 4px 0 #0b0c12, 0 0 24px #EC489988; }
   #q-list { margin: 0; padding: 0; list-style: none; max-height: 46vh; overflow: auto; font-size: 15px; }
@@ -293,9 +322,10 @@
   <button id="pm-quit" class="link center danger" type="button">Quit to garage</button>
   <p class="small muted" id="pm-note"></p>
 </div>
+<div id="replaybar" class="hidden"><span>▶ REPLAY · tap to skip</span></div>
 <div id="tip" class="hidden"><b id="tip-t"></b><span id="tip-s"></span><button id="tip-ok" type="button">Got it</button></div>
 <div id="tag" class="hidden"></div>
-<div id="cutin" aria-live="polite"><div class="slab"><span id="cut-name"></span><strong id="cut-title"></strong><em id="cut-sub"></em></div></div>
+<div id="cutin" aria-live="polite"><div class="slab"><span id="cut-face"></span><span id="cut-name"></span><strong id="cut-title"></strong><em id="cut-sub"></em></div></div>
 <div id="toast"></div>
 <div id="count" class="hidden"></div>
 <div id="loading" class="hidden">Building the course…</div>
@@ -364,7 +394,10 @@
 <div id="newname" class="sheet panel hidden">
   <h1>Who's driving?</h1>
   <p>Pick a name for your profile. You can change it later.</p>
+  <div class="lookrow"><div id="nn-face" class="bigface"></div><div class="lookbtns"><button id="nn-reroll" class="buy" type="button">New look</button><button id="nn-hair" class="buy ghost" type="button">Hair</button><button id="nn-extra" class="buy ghost" type="button">Extra</button></div></div>
   <input id="nn-input" class="field" maxlength="14" autocomplete="off" autocapitalize="words" placeholder="Driver name" aria-label="Driver name">
+  <div class="name">Driving style</div>
+  <div id="nn-styles" class="styles"></div>
   <button id="nn-go" class="go" type="button">Let's go</button>
   <button id="nn-import" class="link center" type="button">I have a transfer code</button>
 </div>
@@ -450,23 +483,49 @@
 
 <!-- qualifying: one flying lap each sets the order for the rolling start -->
 <div id="quali" class="sheet panel hidden">
-  <h1>Qualifying</h1>
+  <h1 id="q-title">Qualifying</h1>
   <p id="q-sub" class="small muted"></p>
   <ol id="q-list"></ol>
   <button id="q-go" class="go" type="button">Rolling start</button>
 </div>
 
-<!-- season hub: standings, boons, and the next road -->
+<!-- season hub: the map of the road ahead, standings, boons -->
 <div id="season" class="sheet panel hidden">
   <div class="topbar"><button id="s-garage" class="iconbtn" type="button">‹ Garage</button><span class="who" id="s-round"></span></div>
   <div id="s-nemesis" class="nemcard"></div>
+  <div class="row col"><div class="name">The road ahead <small class="muted" id="s-step"></small></div><div id="s-map" class="seasonmap"></div><div id="s-pick"></div></div>
   <div class="row col"><div class="name">Championship <small class="muted" id="s-cut"></small></div><ol id="s-table" class="table"></ol></div>
-  <div class="row col"><div class="name">Boons</div><div id="s-perks" class="chips"></div><div id="s-deal" class="small"></div></div>
-  <div class="row col"><div class="name">Pit shop <small class="muted">boons for cash, this season only</small></div><div id="s-shop" class="routes"></div></div>
-  <div class="name pad">Choose your next road</div>
-  <div id="s-routes" class="routes"></div>
+  <div class="row col"><div class="name">Boons</div><div id="s-perks" class="chips"></div><div id="s-syn" class="small syn"></div><div id="s-deal" class="small"></div></div>
   <button id="s-retire" class="link center danger" type="button">Retire from the season</button>
 </div>
+
+<!-- a pit-shop stop on the map -->
+<div id="pit" class="sheet panel hidden">
+  <span class="tw ev-k">Pit stop</span>
+  <h1 class="shout">Pit shop</h1>
+  <p class="small muted" id="pit-cash"></p>
+  <div id="pit-cards" class="routes"></div>
+  <button id="pit-leave" class="go alt" type="button">Back on the road</button>
+</div>
+
+<!-- choose a Heat level before a season -->
+<div id="heat" class="sheet panel hidden">
+  <h1 class="shout">Turn up the heat?</h1>
+  <p class="small muted">Harder seasons pay more Fame and cash. Win a title at a Heat level to unlock the next.</p>
+  <div id="h-cards" class="routes"></div>
+</div>
+
+<!-- duel: run result -->
+<div id="duelres" class="sheet panel hidden">
+  <span class="tw ev-k" id="dr-k">Duel</span>
+  <h1 class="shout" id="dr-title"></h1>
+  <div id="dr-vs" class="vs"></div>
+  <p id="dr-text"></p>
+  <button id="dr-go" class="go" type="button">Next run</button>
+</div>
+
+<!-- story scene: a rival speaks -->
+<div id="story" class="hidden"><div class="face" id="st-face"></div><div class="bubble"><b id="st-name"></b><span id="st-text"></span><small>Tap to continue</small></div></div>
 
 <!-- boon draft after a round -->
 <div id="draft" class="sheet panel hidden">
@@ -491,6 +550,7 @@
   <div id="result-season"></div>
   <div id="result-stats" class="statgrid"></div>
   <div id="result-medals"></div>
+  <div class="grid"><button id="r-replay" class="buy ghost" type="button">▶ Highlight</button><button id="r-share" class="buy ghost" type="button">Share result</button></div>
   <ol id="result-list"></ol>
   <div class="grid">
     <button id="setup" class="go alt" type="button">Garage</button>
@@ -499,6 +559,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-054317"></script>
+<script type="module" src="src/race.js?v=20261205-055927"></script>
 </body>
 </html>

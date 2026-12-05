@@ -73,6 +73,7 @@ a refresh after that picks up the new build.
 | `src/game/sim.js` | The race simulation (no rendering): speeds, lanes, overtakes, results |
 | `src/game/profile.js` | Garage: cash, cars, upgrades, mods, skills, training, saving |
 | `src/game/style.js` | Car styling: repaint, carbon panels, spoiler, underglow |
+| `src/game/portrait.js` | Anime-style driver portraits drawn as SVG |
 | `src/game/season.js` | Seasons: rounds, cut line, points, route cards, boons, nemesis, Fame and ranks |
 | `src/game/saves.js` | Profiles, settings, transfer codes and erase-all (all in the browser) |
 | `src/game/audio.js` | Music (synthesised live) and sound effects (`assets/audio/`) |

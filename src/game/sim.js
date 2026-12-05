@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-054317';
-import { CAR_W } from '../lib/models.js?v=20261205-054317';
-import { STEP } from '../lib/courses.js?v=20261205-054317';
+import { rng } from '../lib/rng.js?v=20261205-055927';
+import { CAR_W } from '../lib/models.js?v=20261205-055927';
+import { STEP } from '../lib/courses.js?v=20261205-055927';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -47,7 +47,7 @@ const DRIVE_DRIFT = { rwd: 2, fwd: -1, awd: -2 };      // how willing each layou
 const DRIVE_GRIP = { rwd: 0, fwd: 0.3, awd: 0.8 };     // and how planted it is otherwise
 export const COMPOUND = { soft: { grip: 1.5, wear: 70 }, medium: { grip: 0, wear: 40 }, hard: { grip: -1, wear: 18 } }; // wear: % per race
 
-export function createRace({ path, laps, entrants, weather = 'clear', qualify = true, reverseGrid = false }) {
+export function createRace({ path, laps, entrants, weather = 'clear', qualify = true, reverseGrid = false, threatTime = THREAT_TIME, duel = false }) {
   const L = path.length, n = path.n;
   let wet = weather === 'rain'; // can change mid-race (setWeather)
   // how sharp the road is at each sample: 1 / radius, measured over 4 m, and which way it turns
@@ -89,7 +89,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
       ...e, d: 0, lap: -1, lane: 0, lat: 0, target: 0, v: 0, prevV: 0,
       damage: e.damage || 0, wear: 0, drift: 0, braking: false, surgeT: 0, zoneT: 0, zoneUsed: false, towT: 0, towTime: 0, towSurge: false,
       risk: (e.isPlayer ? 1 : 0) + (e.extraRisk || 0), riskOn: false,
-      otBend: e.otBend || 0, otStraight: e.otStraight || 0, wearMul: e.wearMul || 1,
+      otBend: e.otBend || 0, otStraight: e.otStraight || 0, wearMul: e.wearMul || 1, dmgMul: e.dmgMul || 1, speedMul: e.speedMul || 1, allIn: !!e.allIn, riskBonus: e.riskBonus || 0,
       pass: null, defensive: new Map(), heldT: 0, lastTry: -10, lastSkill: -10, finished: false, dnf: false, place: 0,
       pressure: 0, mistakeT: 0, pushT: 0, pushCool: 0, air: 0, pace: 0, // pace: -1 save tires, 0 steady, 1 attack
       stats: { passes: 0, fails: 0, blocks: 0, defends: 0, drift: 0, topV: 0, bestLap: Infinity, lapStart: 0, mistakes: 0, jumps: 0 },
@@ -104,7 +104,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   // ---- speeds (m/s) from stats ----
   const weightF = (r) => 1150 / r.weight; // lighter cars accelerate and turn better
   const tireGrip = (r) => r.grip + COMPOUND[r.compound].grip - r.wear / 100 * 3 + DRIVE_GRIP[r.drive] - (wet ? 2 : 0) - (ICE ? 1.5 : 0);
-  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15 + (r.turbo || 0) * 0.5) * (r.surgeT > 0 ? 1.08 : 1) * (1 + 0.03 * r.pace) * (r.pushT > 0 ? 1.12 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
+  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15 + (r.turbo || 0) * 0.5) * r.speedMul * (r.surgeT > 0 ? 1.08 : 1) * (1 + 0.03 * r.pace) * (r.pushT > 0 ? 1.12 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
   const cornerGrip = (r) => (8 + tireGrip(r) + stat(r, 'ctl') * 0.5) * Math.sqrt(weightF(r)) * (r.aero ? 1.05 : 1) * (r.pushT > 0 ? 1.07 : 1) * (r.mistakeT > 0 ? 0.8 : 1);
   // How well this driver and car drift (about 0–12): skill, layout, and light cars slide more.
   const driftAbility = (r) => stat(r, 'dft') + DRIVE_DRIFT[r.drive] + (has(r, 'drift_king') ? 2 : 0) + (weightF(r) - 1) * 4 - (wet ? 1 : 0) + (ICE ? 2 : 0);
@@ -151,7 +151,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     if (traffic >= 2) p -= 10;
     if (b.damage >= 30) p += 10;
     if ((a.defensive.get(b) || 0) > race.clock) p -= 10;
-    if (a.riskOn) p += 20 + stat(a, 'nrv');
+    if (a.riskOn) p += 20 + stat(a, 'nrv') + a.riskBonus;
     if (wet) p -= 5;
     p += f * a.otStraight + (1 - f) * a.otBend; // season boons
     if (has(a, 'late_brake') && f < 0.5) { p += 12; if (trigger) skillEvent(a, 'late_brake', b); }
@@ -213,7 +213,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     // A rival going for the player: a short warning first, so the player can block.
     if (b.isPlayer && !a.isPlayer && !resolveNow) {
       if (race.threat) return 'blocked';
-      race.threat = { a, b, until: race.clock + THREAT_TIME, chance: overtakeChance(a, b) };
+      race.threat = { a, b, until: race.clock + threatTime, chance: overtakeChance(a, b) };
       a.lastTry = race.clock;
       race.events.push({ type: 'threat', a, b, chance: race.threat.chance });
       return 'pending';
@@ -228,12 +228,12 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     }
     // A failed move: the defender shuts the door. Usually the attacker lifts and tucks back in;
     // sometimes (more for low Control, in the wet, or with Risk on) they touch.
-    const contact = !ok && rng() < 0.25 + (10 - stat(a, 'ctl')) * 0.03 + (wet ? 0.1 : 0) + (riskWasOn ? 0.15 : 0);
+    const contact = !ok && (a.allIn || rng() < 0.25 + (10 - stat(a, 'ctl')) * 0.03 + (wet ? 0.1 : 0) + (riskWasOn ? 0.15 : 0));
     if (!ok) {
       a.v *= contact ? 0.72 : 0.88;
       if (contact) {
-        a.damage = Math.min(100, a.damage + Math.max(2, 10 - a.arm) * (wet ? 1.3 : 1));
-        b.damage = Math.min(100, b.damage + Math.max(0, 4 - b.arm / 2));
+        a.damage = Math.min(100, a.damage + Math.max(2, 10 - a.arm) * (wet ? 1.3 : 1) * a.dmgMul);
+        b.damage = Math.min(100, b.damage + Math.max(0, 4 - b.arm / 2) * b.dmgMul);
       }
       a.defensive.set(b, race.clock + DEFEND_TIME);
     }
@@ -424,9 +424,10 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     if (reverseGrid) race.racers.reverse();
     race.qualifying = race.racers.map((r) => ({ racer: r, time: r.qualTime }));
   }
+  race.duel = duel; race.threatTime = threatTime;
   race.racers.forEach((r, k) => {
     r.grid = k + 1;
-    r.d = L - 3 - k * PACE_GAP;
+    r.d = L - 3 - k * (duel ? 4.2 : PACE_GAP);
     r.lane = r.target = 0; r.lat = 0; r.v = PACE;
   });
   updatePlaces();

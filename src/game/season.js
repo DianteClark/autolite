@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-054317';
-import { SKILLS } from './sim.js?v=20261205-054317';
+import { rng } from '../lib/rng.js?v=20261205-055927';
+import { SKILLS } from './sim.js?v=20261205-055927';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -45,7 +45,29 @@ export const PERKS = {
   crowd: { label: 'Crowd Favourite', what: '+40% prize money this season', max: 2 },
   pit: { label: 'Pit Crew', what: 'Repairs 40% damage now, and 10% after every race', max: 1 },
   borrowed: { label: 'Borrowed Technique', what: "Learn a rival's signature skill for the season", max: 1 },
+  // cursed boons: a big upside with a real cost
+  glass: { label: 'Glass Cannon', what: 'Engine +2, but contact damage doubles', max: 1, curse: true },
+  hothead: { label: 'Hothead', what: 'Nerve +3, Control -2', max: 1, curse: true },
+  hungry: { label: 'Hungry Tires', what: '+5% top speed, tires wear 50% faster', max: 1, curse: true },
+  allin: { label: 'All-In', what: '+12% to every overtake, but every failed one ends in contact', max: 1, curse: true },
 };
+// Pairs of boons that unlock something extra together.
+export const SYNERGIES = [
+  { ids: ['apex', 'rubber'], label: 'Apex Predator', what: '+6% more on overtakes in bends' },
+  { ids: ['straight', 'ignition'], label: 'Rocket Run', what: '+6% more on overtakes on straights' },
+  { ids: ['ghost', 'whisper'], label: 'Silk Hands', what: 'tires wear 30% slower again' },
+  { ids: ['nerves', 'gambler'], label: 'Born Gambler', what: 'Risk boosts are 10% stronger' },
+  { ids: ['cage', 'glass'], label: 'Armoured Cannon', what: "cancels Glass Cannon's double damage" },
+  { ids: ['launch', 'ignition'], label: 'Torque Monster', what: 'Turbo +1 more' },
+  { ids: ['hothead', 'allin'], label: 'Berserker', what: '+8% more to every overtake' },
+  { ids: ['crowd', 'straight'], label: 'Showtime', what: '+20% more prize money' },
+  { ids: ['pit', 'cage'], label: 'Iron Car', what: 'repairs another 20% after every race' },
+  { ids: ['hungry', 'whisper'], label: 'Fed Tires', what: "cancels Hungry Tires' extra wear" },
+];
+export const activeSynergies = (s) => SYNERGIES.filter((x) => x.ids.every((id) => s.perks[id]));
+const syn = (s, label) => activeSynergies(s).some((x) => x.label === label);
+// The synergy a boon would complete, if any (shown on draft cards).
+export const wouldComplete = (s, id) => SYNERGIES.find((x) => x.ids.includes(id) && !x.ids.every((k) => s.perks[k]) && x.ids.every((k) => k === id || s.perks[k]));
 
 // Route cards: where the next round is run, and a twist that changes it.
 export const TWISTS = {
@@ -64,8 +86,20 @@ const pick = (a) => a[Math.floor(rng() * a.length)];
 const shuffle = (a) => a.map((x) => [rng(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
 const clampStat = (v) => Math.max(1, Math.min(10, Math.round(v)));
 
-export function newSeason(p, range) {
-  const [lo, hi] = range;
+// Heat: optional difficulty after your first title. Each level adds to the last.
+export const HEAT = [
+  { label: 'Heat 0', what: 'The standard season' },
+  { label: 'Heat 1', what: 'Rivals +0.5 on every stat' },
+  { label: 'Heat 2', what: 'Cut lines one place tighter' },
+  { label: 'Heat 3', what: 'Block window shorter (1.1 s)' },
+  { label: 'Heat 4', what: 'Pit shops cost 50% more, rest stops heal half' },
+  { label: 'Heat 5', what: 'Nemesis +1 more; every rival has a skill' },
+];
+export const maxHeat = (p) => Math.min(5, p.titles || 0);
+export const cutFor = (s, round) => (round >= s.rounds - 1 ? 10 : Math.max(3, CUT[round] - ((s.heat || 0) >= 2 ? 1 : 0)));
+export const threatTimeFor = (s) => ((s && s.heat >= 3) ? 1.1 : 1.6);
+export function newSeason(p, range, heat = 0) {
+  const [lo, hi] = range.map((x, k) => x + (heat >= 1 ? 0.5 : 0) + (k ? 0 : 0));
   const roll = (bonus = 0) => clampStat(lo + rng() * (hi - lo + 1) - 0.5 + bonus);
   const me = p.driver.name.toLowerCase();
   const nem = pick(NEMESES.filter((x) => x.name.toLowerCase() !== me));
@@ -81,22 +115,23 @@ export function newSeason(p, range) {
   const roster = names.map((n) => mk(n, 0, { persona: pick(Object.keys(PERSONAS)) }));
   const nemesis = mk(nem.name, 1.5, { persona: 'ace', nemesis: true, title: nem.title, line: nem.line, skills: [nem.skill], model: ['car', 'race-future'], drive: 'awd', weight: 1000 });
   nemesis.style = { paint: nem.paint, carbonHood: true, carbonRoof: true, spoiler: true, glow: '#ec4899' }; nemesis.aero = 1;
+  if (heat >= 5) { for (const k of ['rc', 'ctl', 'nrv', 'dft', 'eng', 'grip', 'arm']) nemesis[k] = clampStat(nemesis[k] + 1); for (const r of roster) if (!r.skills.length) r.skills = [pick(Object.keys(SKILLS))]; }
   roster.push(nemesis);
-  for (const r of roster) if (r.aero) r.style.spoiler = true;
+  for (const r of roster) { if (r.aero) r.style.spoiler = true; r.style.number = 2 + Math.floor(rng() * 97); r.style.decal = rng() < 0.45 ? pick(['stripes', 'flames', 'bolt', 'checker', 'sakura', 'tiger']) : null; r.style.decalColor = pick(['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0']); }
+  nemesis.style.decal = 'bolt'; nemesis.style.decalColor = '#f2f2f5'; nemesis.style.number = 1;
   const s = {
     round: 0, rounds: ROUNDS, roster, points: Object.fromEntries([...roster.map((r) => [r.name, 0]), [p.driver.name, 0]]),
     perks: {}, rerolls: rankOf(p.fame), results: [], prizeMul: 1, over: false, champion: false, offers: [], draft: null, borrowed: null,
-    shop: [], contract: null, event: null, challenge: null,
+    shop: [], contract: null, event: null, challenge: null, heat, memory: {}, pos: { L: -1, k: 0 }, bossReady: false, bossDone: false, bossWon: false,
   };
-  s.offers = routeOffers(s); s.shop = shopOffers(s);
+  s.map = buildMap(s);
   return s;
 }
 
-export function routeOffers(s) {
-  const final = s.round === s.rounds - 1;
+export function routeOffers(s, final = s.round === s.rounds - 1) {
   const twists = shuffle(Object.keys(TWISTS).filter((t) => t !== 'none'));
   const courses = shuffle(COURSES);
-  return [0, 1].map((k) => {
+  return [0, 1, 2].map((k) => {
     const twist = final && k === 0 ? 'grudge' : rng() < 0.25 ? 'none' : twists[k];
     const size = twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm';
     const weather = twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : twist === 'storm' ? 'clear' : rng() < 0.12 ? 'night' : rng() < 0.15 ? 'dusk' : rng() < 0.12 ? 'rain' : 'clear';
@@ -106,7 +141,7 @@ export function routeOffers(s) {
 
 // The rivals for this round: everyone a little sharper as the season goes on.
 export function roundRivals(s, offer) {
-  const grow = s.round * 0.4;
+  const grow = s.round * 0.4 + ((s.heat || 0) >= 1 ? 0.5 : 0);
   return s.roster.map((r) => {
     const b = grow + (offer.twist === 'grudge' && r.nemesis ? 1 : 0);
     const e = { ...r, style: { ...r.style } };
@@ -124,18 +159,27 @@ export function applyPerks(e, s) {
   e.otBend = 8 * n('apex'); e.otStraight = 8 * n('straight');
   e.eng = Math.min(10, e.eng + n('ignition')); e.grip = Math.min(10, e.grip + n('rubber')); e.arm = Math.min(10, e.arm + 2 * n('cage'));
   e.nrv = Math.min(10, e.nrv + 2 * n('nerves')); e.ctl = Math.min(10, e.ctl + 2 * n('ghost'));
-  e.wearMul = n('whisper') ? 0.5 : 1;
+  e.wearMul = (n('whisper') ? 0.5 : 1) * (n('hungry') && !syn(s, 'Fed Tires') ? 1.5 : 1) * (syn(s, 'Silk Hands') ? 0.7 : 1);
+  if (n('glass')) e.eng = Math.min(10, e.eng + 2);
+  e.dmgMul = n('glass') && !syn(s, 'Armoured Cannon') ? 2 : 1;
+  if (n('hothead')) { e.nrv = Math.min(10, e.nrv + 3); e.ctl = Math.max(1, e.ctl - 2); }
+  e.speedMul = n('hungry') ? 1.05 : 1;
+  e.allIn = !!n('allin');
+  e.otBend += (n('allin') ? 12 : 0) + (syn(s, 'Apex Predator') ? 6 : 0) + (syn(s, 'Berserker') ? 8 : 0);
+  e.otStraight += (n('allin') ? 12 : 0) + (syn(s, 'Rocket Run') ? 6 : 0) + (syn(s, 'Berserker') ? 8 : 0);
+  e.riskBonus = syn(s, 'Born Gambler') ? 10 : 0;
+  if (syn(s, 'Torque Monster')) e.turbo = (e.turbo || 0) + 1;
   if (s.borrowed && !e.skills.includes(s.borrowed)) e.skills = [...e.skills, s.borrowed];
   return e;
 }
-export const prizeMultiplier = (s, offer) => (1 + 0.4 * (s.perks.crowd || 0)) * (offer.twist === 'double' ? 2 : offer.twist === 'midnight' ? 1.5 : offer.twist === 'sunset' ? 1.25 : 1);
+export const prizeMultiplier = (s, offer) => (1 + 0.4 * (s.perks.crowd || 0) + (syn(s, 'Showtime') ? 0.2 : 0)) * (1 + 0.15 * (s.heat || 0)) * (offer.twist === 'double' ? 2 : offer.twist === 'midnight' ? 1.5 : offer.twist === 'sunset' ? 1.25 : 1);
 
 // After a round. `order` is everyone's names in finishing order (wrecked last). Returns a
 // summary: points scored, championship position, whether you made the cut.
 export function recordRound(s, offer, order, playerName, wrecked, stats = {}) {
   const mul = offer.twist === 'storm' ? 2 : 1;
   order.forEach((name, k) => { s.points[name] = (s.points[name] || 0) + (POINTS[k] || 0) * mul; });
-  const place = order.indexOf(playerName) + 1, cut = CUT[s.round];
+  const place = order.indexOf(playerName) + 1, cut = cutFor(s, s.round);
   const nemesis = s.roster.find((r) => r.nemesis), beatNemesis = !wrecked && place < order.indexOf(nemesis.name) + 1;
   const made = !wrecked && place <= cut;
   s.results.push({ course: offer.course, twist: offer.twist, place, wrecked });
@@ -153,10 +197,9 @@ export function recordRound(s, offer, order, playerName, wrecked, stats = {}) {
   }
   const final = s.round === s.rounds - 1;
   s.round++;
-  if (!made || final) {
-    s.over = true;
-    s.champion = final && made && standings(s)[0].name === playerName;
-  } else { s.offers = routeOffers(s); s.draft = draftPerks(s); s.shop = shopOffers(s); s.event = rng() < 0.7 ? rollEvent(s) : null; }
+  if (!made) s.over = true;
+  else if (final) { s.champion = standings(s)[0].name === playerName; s.bossReady = true; }
+  else s.draft = draftPerks(s);
   return { contractCash, contractNote, place, cut, made, final, points: (POINTS[place - 1] || 0) * mul * (wrecked ? 0 : 1), beatNemesis, grudgeBonus: offer.twist === 'grudge' && beatNemesis ? 250 : 0 };
 }
 export function standings(s) {
@@ -164,7 +207,12 @@ export function standings(s) {
 }
 export function draftPerks(s) {
   const open = Object.keys(PERKS).filter((id) => (s.perks[id] || 0) < PERKS[id].max && !(id === 'borrowed' && s.borrowed));
-  return shuffle(open).slice(0, 3);
+  const blessed = shuffle(open.filter((id) => !PERKS[id].curse)), cursed = shuffle(open.filter((id) => PERKS[id].curse));
+  // a boon that completes a combo shows up more often; sometimes one cursed boon is on offer
+  const combo = blessed.filter((id) => wouldComplete(s, id));
+  const out = [...new Set([...(combo.length && rng() < 0.6 ? [combo[0]] : []), ...blessed])].slice(0, 3);
+  if (cursed.length && rng() < 0.35) out[2] = cursed[0];
+  return out.filter(Boolean);
 }
 // Take a boon. Returns a short message, if any (e.g. which skill was borrowed).
 export function takePerk(s, id, p, car) {
@@ -177,17 +225,18 @@ export function takePerk(s, id, p, car) {
   return '';
 }
 export function reroll(s) { if (s.rerolls <= 0) return false; s.rerolls--; s.draft = draftPerks(s); return true; }
-export function afterRaceRepairs(s, car) { if (s.perks.pit) car.damage = Math.max(0, car.damage - 10); }
+export function afterRaceRepairs(s, car) { if (s.perks.pit) car.damage = Math.max(0, car.damage - 10 - (syn(s, 'Iron Car') ? 20 : 0)); }
 
 // Season over: Fame and a cash bonus for how far you got and where you placed.
 export function seasonRewards(s, playerName) {
   const table = standings(s), pos = table.findIndex((r) => r.name === playerName) + 1;
   const survived = s.results.filter((r) => !r.wrecked).length;
   const wins = s.results.filter((r) => r.place === 1 && !r.wrecked).length;
-  const finished = s.round >= s.rounds && !s.results[s.results.length - 1].wrecked && s.results[s.results.length - 1].place <= CUT[s.rounds - 1];
-  const fame = survived * 2 + wins * 3 + (finished ? 4 : 0) + (s.champion ? 10 : 0);
-  const cash = (finished ? [1200, 800, 600, 400, 300][pos - 1] || 200 : 0) + survived * 50;
-  return { pos, fame, cash, finished, champion: s.champion, wins, survived };
+  const finished = s.round >= s.rounds && !s.results[s.results.length - 1].wrecked && s.results[s.results.length - 1].place <= cutFor(s, s.rounds - 1);
+  const heatMul = 1 + 0.25 * (s.heat || 0);
+  const fame = Math.round((survived * 2 + wins * 3 + (finished ? 4 : 0) + (s.champion ? 10 : 0) + (s.bossWon ? 8 : 0)) * heatMul);
+  const cash = Math.round(((finished ? [1200, 800, 600, 400, 300][pos - 1] || 200 : 0) + survived * 50 + (s.bossWon ? 800 : 0)) * (1 + 0.15 * (s.heat || 0)));
+  return { pos, fame, cash, finished, champion: s.champion, wins, survived, bossWon: s.bossWon };
 }
 
 // ---- rival personalities ----
@@ -211,7 +260,8 @@ export const randomPersona = () => pick(['aggressive', 'defensive', 'clean', 'sh
 // ---- in-season pit shop: boons for cash ----
 export function shopOffers(s) {
   const open = Object.keys(PERKS).filter((id) => (s.perks[id] || 0) < PERKS[id].max && id !== 'borrowed');
-  return shuffle(open).slice(0, 2).map((id) => ({ id, price: 160 + 60 * (s.perks[id] || 0) + Math.floor(rng() * 4) * 20 }));
+  const mul = (s.heat || 0) >= 4 ? 1.5 : 1;
+  return shuffle(open).slice(0, 3).map((id) => ({ id, price: Math.round((140 + 60 * (s.perks[id] || 0) + Math.floor(rng() * 4) * 20) * mul / 10) * 10 }));
 }
 export function buyShop(s, k, p, car) {
   const o = s.shop[k]; if (!o || p.cash < o.price) return false;
@@ -274,3 +324,77 @@ export function resolveEvent(s, k, p, car) {
       return '';
   }
 }
+
+// ---- the season map ----
+// Ten steps: race, pit stop, race, pit stop … the final race, then a boss duel with the nemesis.
+// Each step has 2–3 nodes; each node links to one or two in the next step, so the road you
+// take decides which races, shops, events, rests and duels you meet.
+export const NODE = {
+  race: { icon: '🏁', label: 'Race' }, shop: { icon: '🛒', label: 'Pit shop' }, event: { icon: '❓', label: 'Event' },
+  rest: { icon: '🔧', label: 'Rest stop' }, duel: { icon: '⚔', label: 'Duel' }, boss: { icon: '👑', label: 'Nemesis duel' },
+};
+export function buildMap(s) {
+  const layers = [];
+  for (let L = 0; L < 10; L++) {
+    const kind = L === 9 ? 'boss' : L % 2 === 0 ? 'race' : 'pit';
+    if (kind === 'boss') { layers.push([{ kind: 'boss', links: [] }]); continue; }
+    if (kind === 'race') {
+      const routes = routeOffers(s, L === 8), count = L === 8 ? 2 : 2 + (rng() < 0.5 ? 1 : 0);
+      layers.push(routes.slice(0, count).map((route) => ({ kind: 'race', route, links: [] })));
+    } else {
+      const kinds = shuffle(['shop', 'event', 'rest', 'duel', 'event', 'shop']).filter((k, i, a) => a.indexOf(k) === i).slice(0, 3);
+      layers.push(kinds.map((k) => {
+        const node = { kind: k, links: [] };
+        if (k === 'duel') { const r = pick(s.roster.filter((x) => !x.nemesis)); node.rival = r.name; node.course = pick(['mountain', 'snow', 'desert', 'mountain']); }
+        if (k === 'event') node.event = rollEvent(s);
+        if (k === 'shop') node.shop = shopOffers(s);
+        return node;
+      }));
+    }
+  }
+  for (let L = 0; L < 9; L++) {
+    const a = layers[L], b = layers[L + 1];
+    a.forEach((node, i) => {
+      const t = a.length === 1 ? 0 : i / (a.length - 1), j = Math.round(t * (b.length - 1));
+      node.links = [j]; if (rng() < 0.5 && b.length > 1) node.links.push(Math.min(b.length - 1, Math.max(0, j + (rng() < 0.5 ? -1 : 1))));
+      node.links = [...new Set(node.links)];
+    });
+    b.forEach((_, j) => { if (!a.some((n) => n.links.includes(j))) a[Math.min(a.length - 1, Math.round(j / Math.max(1, b.length - 1) * (a.length - 1)))].links.push(j); });
+  }
+  layers[8].forEach((n) => { n.links = [0]; });
+  return layers;
+}
+// Which nodes can be taken next (indices into the next layer).
+export function nextNodes(s) {
+  const { L, k } = s.pos;
+  if (L >= 9) return [];
+  if (L < 0) return s.map[0].map((_, i) => i);
+  return s.map[L][k].links;
+}
+export function moveTo(s, k) { s.pos = { L: s.pos.L + 1, k }; s.map[s.pos.L][k].visited = true; return s.map[s.pos.L][k]; }
+export const currentNode = (s) => (s.pos.L >= 0 ? s.map[s.pos.L][s.pos.k] : null);
+export function rest(s, car) { car.damage = Math.round(car.damage * ((s.heat || 0) >= 4 ? 0.75 : 0.5)); s.rerolls++; }
+
+// ---- rival memory: what happened between you and each rival this season ----
+export function remember(s, name, key, n = 1) {
+  const m = s.memory[name] || (s.memory[name] = { beatMe: 0, iBeat: 0, rattled: 0, blocked: 0, passedMe: 0, iPassed: 0 });
+  m[key] += n;
+  // a rival you keep rattling or blocking takes it personally
+  const r = s.roster.find((x) => x.name === name);
+  if (r && !r.nemesis && (m.rattled + m.blocked >= 3) && !r.grudge) { r.grudge = true; r.persona = 'aggressive'; r.nrv = clampStat(r.nrv + 1); }
+}
+// A short pre-race scene: who speaks and what they say, from the season so far.
+export function storyBeat(s, playerName, route) {
+  const nem = s.roster.find((r) => r.nemesis), round = s.round;
+  const lines = [];
+  const grudges = s.roster.filter((r) => r.grudge && !r.nemesis);
+  const mem = (n) => s.memory[n] || {};
+  if (round === 0) lines.push([nem.name, nem.line], [nem.name, `So you're ${playerName}. Try to keep up on the ${COURSE_LABEL[route.course]}.`]);
+  else if (round === s.rounds - 1) lines.push([nem.name, standings(s)[0].name === nem.name ? 'The title is already mine. This is a formality.' : `${standings(s)[0].name === playerName ? 'You lead the table. Not for long.' : 'One race left. Let\'s see who wants it.'}`]);
+  else if (mem(nem.name).iBeat > mem(nem.name).beatMe) lines.push([nem.name, pick(['You got lucky last time.', 'I watched your lines. I know your tricks now.', 'Interesting… you\'re faster than I thought.'])]);
+  else lines.push([nem.name, pick(['Still here? Good. I like an audience.', 'You drive like you\'re scared of the walls.', 'Stay behind me and you might learn something.'])]);
+  if (grudges.length) { const g = pick(grudges); lines.push([g.name, pick([`You think you can push me around, ${playerName}? Not today.`, 'I remember every time you got in my way.', 'This time I\'m not backing off.'])]); }
+  else if (round > 0) { const r = pick(s.roster.filter((x) => !x.nemesis)); lines.push([r.name, pick(PERSONAS[r.persona] ? PERSONAS[r.persona].lines : ['"See you out there."']).replace(/"/g, '')]); }
+  return lines;
+}
+const COURSE_LABEL = { mountain: 'mountain pass', lake: 'lake road', island: 'island coast', seaside: 'seaside highway', circuit: 'circuit', snow: 'snow pass', desert: 'canyon', city: 'expressway' };

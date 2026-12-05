@@ -4,7 +4,8 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-054317';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-055927';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
 const built = new Map();    // model + style -> geometry with material groups
@@ -161,6 +162,7 @@ export async function makeCar(kit, name, style = {}) {
     m.castShadow = true;
     group.add(m);
   }
+  if (style.decal || style.number) addDecals(body, bb, style, group);
   if (style.glow) {
     const g = new THREE.Mesh(new THREE.PlaneGeometry((bb.max.x - bb.min.x) * 1.9, (bb.max.z - bb.min.z) * 1.35),
       new THREE.MeshBasicMaterial({ map: glowTexture(), color: new THREE.Color(style.glow), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -171,3 +173,56 @@ export async function makeCar(kit, name, style = {}) {
 }
 // Whether a car can be repainted (some stock liveries, like the police car, have no single body colour).
 export async function canRepaint(kit, name) { return analyse(await loadCar(kit, name)).hasBody; }
+
+// ---- decals: race numbers and liveries, projected onto the body so they wrap its shape ----
+const decalTex = new Map(), decalGeo = new Map();
+function texFor(kind, color, number = 0) {
+  const key = kind + color + number;
+  if (decalTex.has(key)) return decalTex.get(key);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = color; g.strokeStyle = color; g.lineJoin = 'round';
+  if (kind === 'number') {
+    c.width = c.height = 256; g.fillStyle = '#f2f2f5'; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
+    g.lineWidth = 10; g.strokeStyle = '#16171f'; g.stroke();
+    g.fillStyle = '#16171f'; g.font = `italic 900 ${number > 9 ? 130 : 160}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(number), 128, 138);
+  } else if (kind === 'stripes') { // top view: two bars running the length (v axis)
+    c.width = 256; c.height = 512; g.fillRect(70, 0, 40, 512); g.fillRect(146, 0, 40, 512);
+  } else if (kind === 'flames') {
+    for (let k = 0; k < 6; k++) { const y = 60 + k * 26; g.beginPath(); g.moveTo(0, y - 20); g.quadraticCurveTo(220 + k * 30, y - 40, 300 + (k % 2) * 90, y); g.quadraticCurveTo(200, y + 10, 0, y + 22); g.fill(); }
+  } else if (kind === 'bolt') {
+    g.beginPath(); g.moveTo(10, 110); g.lineTo(200, 90); g.lineTo(180, 140); g.lineTo(380, 100); g.lineTo(350, 160); g.lineTo(500, 120); g.lineTo(330, 190); g.lineTo(350, 140); g.lineTo(160, 180); g.lineTo(180, 130); g.lineTo(10, 140); g.closePath(); g.fill();
+  } else if (kind === 'checker') {
+    for (let x = 0; x < 512; x += 32) for (let y = 96; y < 160; y += 32) if (((x + y) / 32) % 2 < 1) g.fillRect(x, y, 32, 32);
+  } else if (kind === 'sakura') {
+    const petal = (x, y, r, a) => { g.save(); g.translate(x, y); g.rotate(a); for (let k = 0; k < 5; k++) { g.rotate(Math.PI * 2 / 5); g.beginPath(); g.ellipse(0, -r * 0.6, r * 0.42, r * 0.62, 0, 0, 7); g.fill(); } g.restore(); };
+    [[90, 120, 34], [200, 90, 22], [300, 150, 28], [400, 110, 18], [460, 160, 14], [150, 170, 16], [350, 70, 12]].forEach(([x, y, r], k) => petal(x, y, r, k));
+  } else if (kind === 'tiger') {
+    for (let k = 0; k < 7; k++) { const x = 40 + k * 66; g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 30, 120); g.lineTo(x + 6, 128); g.lineTo(x + 26, 216); g.lineTo(x - 10, 120); g.lineTo(x + 8, 112); g.closePath(); g.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  decalTex.set(key, t); return t;
+}
+function decalMat(tex) {
+  return new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+}
+function addDecals(body, bb, style, group) {
+  body.updateMatrixWorld(true);
+  const W = bb.max.x - bb.min.x, Lz = bb.max.z - bb.min.z, H = bb.max.y - bb.min.y, cz = (bb.max.z + bb.min.z) / 2, midY = bb.min.y + H * 0.42;
+  const proj = (key, pos, rot, size) => {
+    const k = body.geometry.uuid + key;
+    if (!decalGeo.has(k)) decalGeo.set(k, new DecalGeometry(body, pos, rot, size));
+    return decalGeo.get(k);
+  };
+  const add = (geo, tex) => { const m = new THREE.Mesh(geo, decalMat(tex)); m.renderOrder = 3; group.add(m); };
+  const col = style.decalColor || '#f2f2f5';
+  if (style.decal === 'stripes') add(proj('stripes', new THREE.Vector3(0, bb.max.y, cz), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.55, Lz * 1.05, H * 1.4)), texFor('stripes', col));
+  else if (style.decal) for (const sg of [-1, 1]) {
+    add(proj(style.decal + sg, new THREE.Vector3(sg * bb.max.x, midY, cz), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(Lz * 0.9, H * 0.5, W * 0.7)), texFor(style.decal, col));
+  }
+  if (style.number) {
+    const t = texFor('number', '#fff', style.number), s = Math.min(H * 0.42, Lz * 0.24);
+    for (const sg of [-1, 1]) add(proj('num' + sg, new THREE.Vector3(sg * bb.max.x, midY + H * 0.04, cz + Lz * 0.05), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(s, s, W * 0.5)), t);
+    add(proj('numtop', new THREE.Vector3(0, bb.max.y, cz - Lz * 0.08), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.42, W * 0.42, H * 0.6)), t);
+  }
+}
