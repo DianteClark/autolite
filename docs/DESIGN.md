@@ -73,26 +73,34 @@ include cursed ones (Glass Cannon, Hothead, Hungry Tires, All-In: big upside, re
 pair up. After your first title, **Heat** levels 1–5 make seasons harder for more Fame and cash.
 **Highlights:** after a race, replay your best moment in slow motion, and share a result card.
 
-**Cars and customization.** Nine cars: Hot hatch (start), Family sedan, Street cab, Sports
-sedan, Rally SUV, Race car, Prototype, Formula (open-wheel, racing kit). Paint (plus unlocked
+**Cars and customization.** Twelve cars: Hot hatch (start), Family sedan, Street cab, Trail
+SUV, Sports sedan, Rally SUV, Race car, Wedge GT, Interceptor, Prototype, Speedster, Formula
+(open-wheel). White stock cars (the Interceptor) repaint through their white panels. Paint (plus unlocked
 nemesis paints) in four finishes (gloss, metallic, pearl, matte), tinted windows, carbon hood and
 roof, spoiler (wing or ducktail, painted to match), underglow, boost-flame colour, race number
-(doors and roof, on the nose of open-wheelers) and liveries projected only onto painted body
-panels. **Setup** (free): gearing short/balanced/long (acceleration and hills vs top speed) and
+(doors and roof, on the nose of open-wheelers) and nine liveries (stripes, GT stripe, flames,
+lightning, checkers, sakura, tiger, waves, rising sun) projected only onto painted body panels. **Setup** (free): gearing short/balanced/long (acceleration and hills vs top speed) and
 suspension soft/road/stiff (wet, ice and sand vs dry tarmac); rivals set up for the road too.
 The garage shows the car on a lit turntable you can spin.
 
-**Cast.** 26 rival names and 10 nemeses (Kaito, Reina, Ryuji, Mika, Takeshi, Yuna, Haruki, Akane,
-Jin, Luna), each with a fixed gender and, for nemeses, a signature look.
+**Cast.** 40 rival names and 12 nemeses (Kaito, Reina, Ryuji, Mika, Takeshi, Yuna, Haruki, Akane,
+Jin, Luna, Kenji, Sora), each with a fixed gender and, for nemeses, a signature look and livery.
+A new driver whose typed name is a common first name gets a face of that name's gender by default.
+
+**Roads.** Ten kinds: mountain pass, hairpin touge (serpentine legs), forest loop (dense,
+rolling woods), snow pass, desert canyon, lake road, island coast, seaside highway, city
+expressway and the race circuit. Red-and-white kerbs on tight bends. Nature colours are warmed
+from Kenney's teal toward greens and greys, and every tree gets its own shade.
 
 **Atmosphere.** Fog weather (and a Mountain Mist twist), snowfall on the snow pass, dust in the
 canyon, surface-coloured drift spray, autumn mountain passes, mountainside terrain, grandstands
 and pit tents at every start with a checkered line, lake lilies and campsites, beach umbrellas,
-desert ruins. Body roll, weight transfer and road bounce on every car. Five songs (title, two
+desert ruins, falling leaves in the woods and autumn passes, blossom by the lake, rain spray
+behind fast cars. Body roll, weight transfer and road bounce on every car. Five songs (title, two
 race themes, night, duel), synthesized tire screech, pass whoosh and crowd cheers.
 
 **Feedback.** Running lap timer, track records per course and length, podium with portraits,
-confetti, cash count-up, speed vignette, worn-tire warning, quick duels from the garage, 20 medals.
+confetti, cash count-up, speed vignette, worn-tire warning, quick duels from the garage, 24 medals. Save codes are version 6 (more cars); older codes still load.
 
 **Older season notes.** From the garage, *Start a season*: five rounds against the
 same nine rivals, led by a **nemesis** (a named ace with a title, a signature skill, a magenta
