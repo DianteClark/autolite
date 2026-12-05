@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-062513';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-062513';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-062513';
+import { rng } from './rng.js?v=20261205-064052';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-064052';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-064052';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -158,7 +158,7 @@ async function buildRoadTrack(style, opts) {
       boxes.push([bx, py[i] - 0.3, bz, 0.25, 0.5, 5.2, path.ph[i]]); // girder under the edge
     }
   }
-  for (const j of path.jumps || []) for (const [k, dir] of [[j.crest, 1], [j.end, -1]]) { // the broken ends
+  for (const j of path.jumps || []) for (const k of [j.crest, j.end]) { // the broken ends
     const x = path.px[k], z = path.pz[k];
     boxes.push([x, py[k] - 0.8, z, path.pw[k] + 1, 1.4, 0.6, path.ph[k]]);
   }

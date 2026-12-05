@@ -23,7 +23,7 @@ export function createAudio() {
   let ctx = null, master, musicBus, sfxBus, delay, verb, engine = null;
   const buffers = new Map();
   const settings = { music: 0.6, sfx: 0.8, engine: true };
-  let song = null, songName = null, nextBeat = 0, beat = 0, timer = 0, songStart = 0;
+  let song = null, songName = null, nextBeat = 0, beat = 0;
 
   function unlock() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -39,7 +39,7 @@ export function createAudio() {
     musicBus.connect(master); sfxBus.connect(master);
     applyVolumes();
     for (const name of SFX) load(name);
-    timer = setInterval(schedule, 25);
+    setInterval(schedule, 25);
   }
   function impulse(secs) {
     const len = Math.floor(ctx.sampleRate * secs), b = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -101,7 +101,7 @@ export function createAudio() {
     musicBus.gain.cancelScheduledValues(ctx.currentTime);
     musicBus.gain.setValueAtTime(0, ctx.currentTime);
     musicBus.gain.linearRampToValueAtTime(settings.music * 0.55, ctx.currentTime + 1.2);
-    nextBeat = ctx.currentTime + 0.1; beat = 0; songStart = nextBeat;
+    nextBeat = ctx.currentTime + 0.1; beat = 0;
   }
   // schedules notes a little ahead of time, one sixteenth note at a time
   function schedule() {

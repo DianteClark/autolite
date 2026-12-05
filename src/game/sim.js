@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-062513';
-import { CAR_W } from '../lib/models.js?v=20261205-062513';
-import { STEP } from '../lib/courses.js?v=20261205-062513';
+import { rng } from '../lib/rng.js?v=20261205-064052';
+import { CAR_W } from '../lib/models.js?v=20261205-064052';
+import { STEP } from '../lib/courses.js?v=20261205-064052';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the

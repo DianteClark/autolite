@@ -2,19 +2,19 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-062513';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-062513';
-import { STEP } from './lib/courses.js?v=20261205-062513';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-062513';
-import { IsoView } from './lib/view.js?v=20261205-062513';
-import { createRace, RETRY_TIME, SKILLS, ATTACK_RANGE, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-062513';
-import { makeCar, glowTexture } from './game/style.js?v=20261205-062513';
-import { createFx } from './game/fx.js?v=20261205-062513';
-import * as G from './game/profile.js?v=20261205-062513';
-import * as S from './game/saves.js?v=20261205-062513';
-import * as SN from './game/season.js?v=20261205-062513';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-062513';
-import { createAudio } from './game/audio.js?v=20261205-062513';
+import { setSeed, rng } from './lib/rng.js?v=20261205-064052';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-064052';
+import { STEP } from './lib/courses.js?v=20261205-064052';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-064052';
+import { IsoView } from './lib/view.js?v=20261205-064052';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-064052';
+import { makeCar, glowTexture } from './game/style.js?v=20261205-064052';
+import { createFx } from './game/fx.js?v=20261205-064052';
+import * as G from './game/profile.js?v=20261205-064052';
+import * as S from './game/saves.js?v=20261205-064052';
+import * as SN from './game/season.js?v=20261205-064052';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-064052';
+import { createAudio } from './game/audio.js?v=20261205-064052';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -366,7 +366,6 @@ $('pm-quit').addEventListener('click', () => {
 const SPEED_SCALE = 6.3;
 const speedText = (v) => settings.units === 'mph' ? `${Math.round(v * SPEED_SCALE / 1.609)} mph` : `${Math.round(v * SPEED_SCALE)} km/h`;
 function hud(dt) {
-  const L = path.length;
   setText('pos', `P${player.place || '–'}`);
   setText('field', ` / ${race.racers.filter((r) => !r.dnf).length}`);
   if (phase === 'race' && race.green && laps > 1 && player.lap === laps - 1 && !finalLapShown && !player.finished) {
@@ -440,7 +439,6 @@ function hud(dt) {
   else if (mode === 'push') setClass('overtake', 'push', true);
   else if (mode === 'pushing') setClass('overtake', 'pushing', true);
   else if (mode !== 'ready') { setClass('overtake', 'off', true); setClass('overtake', 'wait', mode === 'wait'); }
-  const ready = mode === 'ready';
   setText('ot-lbl', label); setText('ot-odds', odds); setText('ot-sub', sub);
   setStyle('ot-meter', 'width', `${Math.round(meter * 100)}%`);
   if (mode === 'ready') tip('overtake'); else if (mode === 'push' && race.clock - race.greenAt > 8) tip('push'); else if (player.wear > 35) tip('pace');
@@ -728,7 +726,7 @@ function show(id) {
   measure();
 }
 let finalLapShown = false, nemesisMoments = 0;
-let phase = 'attract', countdown = -2, lastBeep = 0, attractBusy = false, courseType = 'mountain';
+let phase = 'attract', attractBusy = false, courseType = 'mountain';
 const COURSE_NAME = { mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit', snow: 'Snow pass', desert: 'Desert canyon', city: 'City expressway' };
 async function startAttract() {
   if (attractBusy) return;
@@ -810,7 +808,7 @@ $('q-go').addEventListener('click', () => {
   show(null);
   setClass('hud', 'hidden', false); setClass('controls', 'hidden', false);
   measure();
-  phase = 'race'; countdown = -2; setClass('minimap', 'hidden', false);
+  phase = 'race'; setClass('minimap', 'hidden', false);
   $('count').innerHTML = 'ROLLING START<small>No passing until the last car crosses the line</small>';
   setClass('count', 'roll', true); setClass('count', 'hidden', false);
   audio.music('race'); audio.engineOn();
@@ -919,7 +917,7 @@ function routeCard(o) {
 function nodeInfo(node) {
   const se = profile.season;
   switch (node.kind) {
-    case 'race': return { title: `Race · round ${Math.floor(se.pos.L / 2) + 2 > se.rounds ? se.rounds : se.round + 1}`, html: routeCard(node.route), go: 'Race here' };
+    case 'race': return { title: `Race · round ${Math.min(se.rounds, se.round + 1)}`, html: routeCard(node.route), go: 'Race here' };
     case 'shop': return { title: 'Pit shop', html: '<p class="small">Three boons for cash. Prices rise with each level.</p>', go: 'Visit the shop' };
     case 'event': return { title: 'Something happens…', html: '<p class="small">A chance meeting in the paddock. Who knows.</p>', go: 'Find out' };
     case 'rest': return { title: 'Rest stop', html: `<p class="small">Repair ${(se.heat || 0) >= 4 ? '25' : '50'}% of your damage and gain a boon reroll.</p>`, go: 'Rest' };
@@ -1187,12 +1185,13 @@ function nextStory() {
   const [name, text] = l;
   $('st-face').innerHTML = face(name, 110); $('st-name').textContent = name; $('st-text').textContent = '';
   setClass('story', 'hidden', false); $('story').style.animation = 'none'; void $('story').offsetWidth; $('story').style.animation = '';
-  let i = 0; clearInterval(nextStory.t);
+  let i = 0; clearInterval(nextStory.t); nextStory.full = text;
   nextStory.t = setInterval(() => { i += 2; $('st-text').textContent = text.slice(0, i); if (i >= text.length) clearInterval(nextStory.t); }, 22);
   audio.play('click', { volume: 0.3, rate: 0.8 });
 }
+// tap: finish the line if it's still typing, otherwise the next line
 $('story').addEventListener('pointerdown', () => {
-  const full = storyQueue && $('st-text').textContent.length < ($('st-text').dataset.len || 0);
+  if (nextStory.full && $('st-text').textContent.length < nextStory.full.length) { clearInterval(nextStory.t); $('st-text').textContent = nextStory.full; return; }
   clearInterval(nextStory.t); nextStory();
 });
 
@@ -1270,8 +1269,6 @@ addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') lea
 // every button clicks
 app.addEventListener('pointerdown', (e) => { if (e.target.closest('button') && screen !== 'title') audio.play('click', { volume: 0.35 }); }, true);
 
-const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
-const hueOf = (n) => [...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 function avatar(el, name) { el.innerHTML = portraitSVG(name, profile && profile.driver.name === name ? (profile.look || {}) : {}, 44); el.classList.add('pic'); }
 function showMenu() {
   avatar($('m-avatar'), profile.driver.name);
@@ -1440,14 +1437,6 @@ function loop(now) {
     fx.update(dt, race.racers, looks, roadY(player ? player.d : 0), view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
     if (race.racers.every((r) => r.finished || r.dnf) || race.clock > 300) startAttract(); // next show
   } else if (race && phase !== 'attract' && phase !== 'loading' && (phase !== 'replay' || replay)) {
-    if (countdown > -1) {
-      const n = Math.ceil(countdown - 0.5);
-      if (phase === 'countdown' && n !== lastBeep && n <= 3) { lastBeep = n; audio.beep(n > 0 ? 660 : 1320, n > 0 ? 0.12 : 0.35, 0.3); }
-      countdown -= real * TIMESCALE;
-      setText('count', countdown > 0.5 ? String(Math.ceil(countdown - 0.5)) : 'GO!');
-      setClass('count', 'hidden', countdown < -0.6);
-      if (countdown <= 0 && phase === 'countdown') { phase = 'race'; buzz(30); }
-    }
     if (phase === 'replay') stepReplay(real);
     else if ((phase === 'race' || phase === 'done') && dt > 0) { race.step(dt); handleEvents(); stormCheck(); if (phase === 'race') recordFrame(); }
     if (phase === 'race' && !player.finished && !player.dnf) audio.engineUpdate(player.v, player.surgeT > 0 || player.pushT > 0);
