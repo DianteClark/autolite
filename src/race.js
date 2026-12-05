@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-083034';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-083034';
-import { STEP } from './lib/courses.js?v=20261205-083034';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-083034';
-import { IsoView } from './lib/view.js?v=20261205-083034';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-083034';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-083034';
+import { setSeed, rng } from './lib/rng.js?v=20261205-083742';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-083742';
+import { STEP } from './lib/courses.js?v=20261205-083742';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-083742';
+import { IsoView } from './lib/view.js?v=20261205-083742';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-083742';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-083742';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-083034';
-import * as G from './game/profile.js?v=20261205-083034';
-import * as S from './game/saves.js?v=20261205-083034';
-import * as SN from './game/season.js?v=20261205-083034';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-083034';
-import { createAudio } from './game/audio.js?v=20261205-083034';
+import { createFx } from './game/fx.js?v=20261205-083742';
+import * as G from './game/profile.js?v=20261205-083742';
+import * as S from './game/saves.js?v=20261205-083742';
+import * as SN from './game/season.js?v=20261205-083742';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-083742';
+import { createAudio } from './game/audio.js?v=20261205-083742';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
