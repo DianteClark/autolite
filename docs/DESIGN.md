@@ -19,6 +19,46 @@ Between races you're in the **garage** (saved in the browser):
 
 There is no fuel: every car always has enough for the race.
 
+### Driving systems
+
+- **Drift** (driver stat): in tight bends (under ~18 m radius) a car slides, carrying up to ~20%
+  more speed through hairpins. How well depends on Drift, the car's layout (rear-drive slides,
+  all-wheel drive grips), weight (light cars slide more) and the Drift King skill. Sliding wears
+  tires faster. Shown with the car angled into the bend, tire smoke and skid marks.
+- **Weight**: lighter cars accelerate and corner better. Carbon hood (-40 kg) and roof (-30 kg)
+  save weight; a spoiler adds 10 kg.
+- **Drive layout**: front-drive is planted (+grip), rear-drive drifts, all-wheel drive grips most.
+- **Spoiler**: +5% cornering grip, -3% top speed.
+- **Tires**: Soft (+1.5 grip, wears ~70% per race), Medium, Hard (-1 grip, ~18%). Worn tires
+  lose up to 3 grip. Chosen in the garage before each race; shown in the HUD.
+- **Turbo**: +1 nitro charge per level (two levels).
+- **Weather**: rain costs everyone 2 grip and 5% overtake odds and makes contact hurt more;
+  night is dark, with headlights and brake lights.
+- **Contact**: a failed overtake throws sparks and damages both cars (the attacker more).
+
+### Driver skills (equip 2, bought in the garage)
+
+| Skill | Effect | Triggers a cut-in when |
+| --- | --- | --- |
+| Late Braker | +12% to overtakes into a bend | you try a pass into a bend |
+| Inside Line | squeezes past on tighter roads, +5% in bends | you take a gap others couldn't |
+| The Wall | rivals have -12% trying to pass you | someone tries to pass you |
+| Slipstream Master | stronger tow; 3 s of draft earns a nitro | the nitro is earned |
+| Drift King | +2 drift ability | a big drift starts |
+| In The Zone | once, on the last lap when stuck: every stat +2 for 6 s | it fires |
+
+Rivals carry skills too (more often as you progress), and theirs cut in when used on you.
+
+### Big moments
+
+Cut-in banners for skills, slow motion when you're side by side with someone for over a second
+("battle") and for photo finishes, sparks on contact, speed lines during nitro and the Zone.
+
+### Style (cosmetic)
+
+Paint (11 colours), carbon hood and roof (which also save weight), spoiler, underglow in four
+colours. Rivals get random liveries.
+
 Not built yet: the run structure (legs, unlocks), driver perks, rival identities that persist,
 and elevation on mountain roads.
 

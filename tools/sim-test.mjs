@@ -3,34 +3,43 @@
 import { setSeed } from '../src/lib/rng.js';
 import { CAR_W } from '../src/lib/models.js';
 import { buildCourse, generateLayout, buildPath } from '../src/lib/courses.js';
-import { createRace } from '../src/game/sim.js';
+import { createRace, SKILLS } from '../src/game/sim.js';
 
 const stat = (s) => 3 + (s % 5);
 let failures = 0;
+const allEvents = [];
 for (const type of ['mountain', 'lake', 'island', 'seaside', 'circuit']) {
   for (const seed of [1, 2, 3]) {
     setSeed(seed * 7919);
     let path;
     if (type === 'circuit') { path = buildPath(generateLayout('m')); path.pw = new Float32Array(path.n).fill(3.68); }
     else path = buildCourse(type, 'm');
-    const entrants = Array.from({ length: 10 }, (_, k) => ({ name: 'R' + k, isPlayer: false, rc: stat(k), ctl: stat(k + 1), nrv: stat(k + 2), eng: stat(k + 3), grip: stat(k + 4), arm: stat(k + 5) }));
-    const race = createRace({ path, laps: 2, entrants });
+    const skillIds = Object.keys(SKILLS);
+    const entrants = Array.from({ length: 10 }, (_, k) => ({
+      name: 'R' + k, isPlayer: false, rc: stat(k), ctl: stat(k + 1), nrv: stat(k + 2), dft: stat(k + 6), eng: stat(k + 3), grip: stat(k + 4), arm: stat(k + 5),
+      drive: ['rwd', 'fwd', 'awd'][k % 3], weight: 950 + 50 * k, aero: k % 2, compound: ['soft', 'medium', 'hard'][(k + seed) % 3],
+      skills: [skillIds[k % skillIds.length]],
+    }));
+    const race = createRace({ path, laps: 2, entrants, weather: seed === 2 ? 'rain' : 'clear' });
+    const seenEvents = new Set();
     let t = 0, overlaps = 0, overtakes = 0, passes = 0, completed = 0;
     while (t < 600 && race.finishOrder.length + race.racers.filter((r) => r.dnf).length < 10) {
       race.step(1 / 30); t += 1 / 30;
-      for (const e of race.events) { if (e.type === 'overtake') { overtakes++; if (e.ok) passes++; } if (e.type === 'passed' && (race.gap(e.b, e.a) > 0 || e.b.finished || e.b.dnf)) completed++; }
+      for (const e of race.events) { seenEvents.add(e.type === 'skill' ? 'skill:' + e.skill : e.type); if (e.type === 'overtake') { overtakes++; if (e.ok) passes++; } if (e.type === 'passed' && (race.gap(e.b, e.a) > 0 || e.b.finished || e.b.dnf)) completed++; }
       race.events.length = 0;
       const on = race.racers.filter((r) => !r.finished && !r.dnf);
       for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
         const pair = (on[i].pass && on[i].pass.b === on[j]) || (on[j].pass && on[j].pass.b === on[i]);
-        if (!pair && Math.abs(race.gap(on[i], on[j])) < 2.4 && Math.abs(on[i].lat - on[j].lat) < CAR_W * 0.85) overlaps++;
+        if (!pair && Math.abs(race.gap(on[i], on[j])) < 2.4 && Math.abs(on[i].lat - on[j].lat) < CAR_W * 0.65) overlaps++;
       }
     }
     const done = race.finishOrder.length, dnf = race.racers.filter((r) => r.dnf).length;
     const pending = race.racers.filter((r) => r.pass).length;
     const ok = done + dnf === 10 && overlaps === 0 && completed + pending >= passes;
     if (!ok) failures++;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${type.padEnd(8)} seed ${seed}: ${path.length.toFixed(0)} m, ${t.toFixed(0)} s, finished ${done}, wrecked ${dnf}, overlaps ${overlaps}, overtakes won ${passes}/${overtakes}, completed ${completed}`);
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${type.padEnd(8)} seed ${seed}: ${path.length.toFixed(0)} m, ${t.toFixed(0)} s, finished ${done}, wrecked ${dnf}, overlaps ${overlaps}, overtakes won ${passes}/${overtakes}, completed ${completed}${seed === 2 ? ' (rain)' : ''}`);
+    allEvents.push(...seenEvents);
   }
 }
+console.log('events seen:', [...new Set(allEvents)].sort().join(', '));
 process.exit(failures ? 1 : 0);

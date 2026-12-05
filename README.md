@@ -23,9 +23,10 @@ The page is currently a shell with the race controls; the 3D view comes next.
 — one race against 9 rivals on a generated course. Your car drives itself; when
 you're stuck behind someone, the Overtake button shows your odds (from both
 drivers' and cars' stats, the road and the traffic) and you decide when to go.
-Nitro and Risk are limited boosts. Between races, the garage lets you spend
-prize money on car upgrades, driver training, repairs and new cars; it's saved in
-the browser. The camera button cycles Follow (your car),
+Nitro and Risk are limited boosts. Drivers drift through hairpins, signature
+skills trigger cut-ins, and races can be in rain or at night. Between races, the
+garage lets you tune, restyle (paint, carbon parts, spoiler, underglow) and buy
+cars, train your driver and buy skills; it's saved in the browser. The camera button cycles Follow (your car),
 Race (whole course, zooming in on overtakes) and Track (whole course); drag to
 pan and pinch to zoom for free look, then tap the camera button to lock again.
 Add `?speed=4` to run the simulation faster when testing.
@@ -70,7 +71,9 @@ a refresh after that picks up the new build.
 | `race.html`, `src/race.js` | Race prototype |
 | `stress.html`, `src/stress.js` | Performance stress test |
 | `src/game/sim.js` | The race simulation (no rendering): speeds, lanes, overtakes, results |
-| `src/game/profile.js` | Garage: cash, cars, upgrades, training, repairs, saving |
+| `src/game/profile.js` | Garage: cash, cars, upgrades, mods, skills, training, saving |
+| `src/game/style.js` | Car styling: repaint, carbon panels, spoiler, underglow |
+| `src/game/fx.js` | Effects: tire smoke, skid marks, sparks, lights, rain |
 | `src/lib/` | Shared code: models, course generation, world building, camera |
 | `docs/DESIGN.md` | Stats, overtake formula, drivers, run structure |
 | `tools/` | Python scripts for checking and previewing assets |

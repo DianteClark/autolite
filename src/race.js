@@ -1,14 +1,16 @@
 // Autolite race prototype: one race on a generated public-road course. The cars drive
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
-// nitro and risk. This file draws the race and runs the screen: HUD, buttons, camera.
+// nitro and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-020634';
-import { CAR_W, CLASSES, loadCar } from './lib/models.js?v=20261205-020634';
-import { STEP } from './lib/courses.js?v=20261205-020634';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-020634';
-import { IsoView } from './lib/view.js?v=20261205-020634';
-import { createRace, RETRY_TIME } from './game/sim.js?v=20261205-020634';
-import * as G from './game/profile.js?v=20261205-020634';
+import { setSeed, rng } from './lib/rng.js?v=20261205-023642';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-023642';
+import { STEP } from './lib/courses.js?v=20261205-023642';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-023642';
+import { IsoView } from './lib/view.js?v=20261205-023642';
+import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-023642';
+import { makeCar } from './game/style.js?v=20261205-023642';
+import { createFx } from './game/fx.js?v=20261205-023642';
+import * as G from './game/profile.js?v=20261205-023642';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -19,6 +21,8 @@ let seed = Number(params.get('seed')) || (Date.now() % 100000);
 const FIELD = 10; // racers including the player
 const LAPS = { s: 3, m: 2, l: 1, xl: 1 };
 const NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral'];
+// What the rival cars are: drive layout and weight for each model in the Sport class.
+const RIVAL_CARS = { 'race': ['rwd', 900], 'race-future': ['awd', 1000], 'sedan-sports': ['rwd', 1350], 'hatchback-sports': ['fwd', 1050] };
 let profile = G.loadProfile();
 
 // ---------- scene ----------
@@ -32,8 +36,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.domElement.className = 'world';
 app.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9cc9e8);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x5a8a50, 1.6));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x5a8a50, 1.6);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -44,6 +48,22 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.Mes
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
 scene.add(ground);
 const view = new IsoView();
+const fx = createFx(scene);
+
+// Weather: lighting and sky. Rain also slows everyone in the simulation; night brings headlights.
+const WEATHER = {
+  clear: { sky: 0x9cc9e8, hemi: [0xffffff, 0x5a8a50, 1.6], sun: [0xffffff, 2.0] },
+  rain: { sky: 0x7f8c9b, hemi: [0xc8d4e4, 0x4a6a50, 1.15], sun: [0xc8d4ff, 0.8] },
+  night: { sky: 0x0b1020, hemi: [0x8090c0, 0x283038, 0.7], sun: [0x8fa4ff, 0.35] },
+};
+function applyWeather(w) {
+  const s = WEATHER[w];
+  scene.background = new THREE.Color(s.sky);
+  hemi.color.set(s.hemi[0]); hemi.groundColor.set(s.hemi[1]); hemi.intensity = s.hemi[2];
+  sun.color.set(s.sun[0]); sun.intensity = s.sun[1];
+  app.dataset.weather = w;
+}
+applyWeather('clear');
 
 // Rings on the road under the player's car and under the rival the overtake button aims at.
 function ring(color, r0, r1, opacity) {
@@ -57,7 +77,7 @@ const flameGeo = new THREE.ConeGeometry(0.22, 0.9, 8).rotateX(-Math.PI / 2).tran
 const flameMat = new THREE.MeshBasicMaterial({ color: 0x5ed3e0, transparent: true, opacity: 0.85 });
 
 // ---------- course ----------
-let world = null, path = null, laps = 2;
+let world = null, path = null, laps = 2, weather = 'clear';
 async function buildCourse(type, size) {
   if (world) { scene.remove(world.group); disposeGroup(world.group); }
   world = await buildWorld({ type, size, scenery: 220 });
@@ -74,31 +94,40 @@ async function buildCourse(type, size) {
 
 // ---------- field ----------
 let race = null, player = null;
-const looks = new Map(); // racer -> { mesh, flame, fade }
+const looks = new Map(); // racer -> car (group, flame, lights) from style.js / fx.js
+const pick = (list) => list[Math.floor(rng() * list.length)];
 async function buildField() {
-  for (const l of looks.values()) scene.remove(l.mesh);
+  for (const car of looks.values()) scene.remove(car.group);
   looks.clear();
   for (const dot of stripDots.values()) dot.remove();
   stripDots.clear();
-  const pool = CLASSES.sport;
+  fx.clear();
+  const pool = CLASSES.sport, skillIds = Object.keys(SKILLS);
   const names = [...NAMES].sort(() => rng() - 0.5);
   const [lo, hi] = G.rivalRange(profile);
   const roll = () => lo + Math.floor(rng() * (hi - lo + 1));
   const entrants = [];
   for (let k = 0; k < FIELD; k++) {
     if (k === FIELD - 4) { entrants.push(G.playerEntrant(profile)); continue; } // start near the back
-    entrants.push({ name: names[k], isPlayer: false, model: pool[Math.floor(rng() * pool.length)], rc: roll(), ctl: roll(), nrv: roll(), eng: roll(), grip: roll(), arm: roll() });
+    const model = pick(pool), [drive, weight] = RIVAL_CARS[model[1]] || ['rwd', 1150];
+    entrants.push({
+      name: names[k], isPlayer: false, model, rc: roll(), ctl: roll(), nrv: roll(), dft: roll(), eng: roll(), grip: roll(), arm: roll(),
+      drive, weight, aero: rng() < 0.3 ? 1 : 0, compound: pick(['soft', 'medium', 'medium', 'hard']),
+      skills: rng() < 0.35 + profile.races * 0.03 ? [pick(skillIds)] : [],
+      style: { paint: rng() < 0.4 ? pick(G.PAINTS.slice(1)) : 'stock', carbonHood: rng() < 0.2, carbonRoof: rng() < 0.12, spoiler: false, glow: weather === 'night' && rng() < 0.3 ? pick(G.GLOWS) : null },
+    });
+    if (entrants[k].aero) entrants[k].style.spoiler = true;
   }
-  const r = createRace({ path, laps, entrants });
+  const r = createRace({ path, laps, entrants, weather });
   for (const racer of r.racers) {
-    const m = await loadCar(...racer.model);
-    const mesh = new THREE.Mesh(m.geo, m.mat);
-    mesh.castShadow = true; mesh.scale.setScalar(CAR_W / m.width);
-    const flame = new THREE.Mesh(flameGeo, flameMat);
-    flame.position.z = m.geo.boundingBox.min.z; flame.visible = false;
-    mesh.add(flame);
-    scene.add(mesh);
-    looks.set(racer, { mesh, flame, fade: 1 });
+    const car = await makeCar(...racer.model, racer.style || {});
+    car.group.scale.setScalar(CAR_W / car.width);
+    car.flame = new THREE.Mesh(flameGeo, flameMat);
+    car.flame.position.z = car.rear; car.flame.visible = false;
+    car.group.add(car.flame);
+    fx.attachLights(car);
+    scene.add(car.group);
+    looks.set(racer, car);
   }
   race = r; player = race.racers.find((x) => x.isPlayer); // assigned last: the render loop reads them
 }
@@ -106,14 +135,15 @@ async function buildField() {
 // Position a car on the road, interpolating between centreline samples so it moves smoothly.
 const tmp = new THREE.Vector3();
 function placeCar(r) {
-  const look = looks.get(r), f = r.d / STEP, i = Math.floor(f) % path.n, j = (i + 1) % path.n, t = f - Math.floor(f);
+  const car = looks.get(r), f = r.d / STEP, i = Math.floor(f) % path.n, j = (i + 1) % path.n, t = f - Math.floor(f);
   let dh = path.ph[j] - path.ph[i]; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
   const h = path.ph[i] + dh * t;
   const x = path.px[i] + (path.px[j] - path.px[i]) * t, z = path.pz[i] + (path.pz[j] - path.pz[i]) * t;
-  look.mesh.position.set(x + r.lat * Math.cos(h), path.y, z - r.lat * Math.sin(h));
-  look.mesh.rotation.y = h - (race.laneLat(r.lane, r.d) - r.lat) * 0.3; // a little steer while changing lanes
-  look.flame.visible = r.nitroT > 0;
-  if (look.flame.visible) look.flame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
+  car.group.position.set(x + r.lat * Math.cos(h), path.y, z - r.lat * Math.sin(h));
+  // a little steer while changing lanes, and the nose swung into the bend while drifting
+  car.group.rotation.y = h - (race.laneLat(r.lane, r.d) - r.lat) * 0.3 + r.drift * 0.9;
+  car.flame.visible = r.nitroT > 0;
+  if (car.flame.visible) car.flame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
 }
 
 // ---------- camera ----------
@@ -122,17 +152,18 @@ const CAM_MODES = ['follow', 'race', 'track'];
 const CAM_LABEL = { follow: 'Follow', race: 'Race', track: 'Track', free: 'Free' };
 let camMode = 'follow', moment = null, shake = 0;
 const followZoom = () => Math.max(1, view.bounds.w / 16); // about 16 m across the screen
-function keyMoment(r, secs) { moment = { r, until: race.clock + secs }; }
+function keyMoment(r, secs, other = null) { moment = { r, other, until: race.clock + secs }; }
 function updateCamera(dt) {
   if (camMode !== 'free') {
-    let focus = null, zoom = 1, ahead = 0;
-    if (camMode === 'follow') { focus = player; zoom = followZoom(); ahead = 3.5; }
-    else if (camMode === 'race' && moment && race.clock < moment.until) { focus = moment.r; zoom = followZoom() * 0.9; }
-    if (focus) { // look a little ahead of the car so you see what is coming
-      const m = looks.get(focus).mesh;
-      view.tx = m.position.x + Math.sin(m.rotation.y) * ahead; view.tz = m.position.z + Math.cos(m.rotation.y) * ahead;
-    } else { view.tx = view.bounds.cx; view.tz = view.bounds.cz; }
-    view.tzoom = zoom;
+    let zoom = 1, fx0 = view.bounds.cx, fz0 = view.bounds.cz;
+    const at = (r, ahead) => { const g = looks.get(r).group; return [g.position.x + Math.sin(g.rotation.y) * ahead, g.position.z + Math.cos(g.rotation.y) * ahead]; };
+    const slow = warp.until > performance.now();
+    if (slow && moment && moment.other) { // slow motion: frame both cars
+      const [ax, az] = at(moment.r, 0), [bx, bz] = at(moment.other, 0);
+      fx0 = (ax + bx) / 2; fz0 = (az + bz) / 2; zoom = followZoom() * 1.25;
+    } else if (camMode === 'follow') { [fx0, fz0] = at(player, 3.5); zoom = followZoom(); }
+    else if (camMode === 'race' && moment && race.clock < moment.until) { [fx0, fz0] = at(moment.r, 0); zoom = followZoom() * 0.9; }
+    view.tx = fx0; view.tz = fz0; view.tzoom = zoom;
   }
   view.update(dt);
   if (shake > 0) { // a short shake when the player's overtake fails
@@ -195,7 +226,8 @@ function hud(dt) {
   setText('pos', `P${player.place || '–'}`);
   setText('field', ` / ${race.racers.filter((r) => !r.dnf).length}`);
   setText('lap', `Lap ${Math.min(laps, Math.max(1, player.lap + 1))}/${laps}`);
-  setText('speed', `${Math.round(player.v * 3.6)} km/h${player.towT > 0 ? ' · slipstream' : ''}`);
+  const tags = [Math.abs(player.drift) > 0.12 ? 'drift' : '', player.towT > 0 ? 'slipstream' : '', player.zoneT > 0 ? 'ZONE' : ''].filter(Boolean);
+  setText('speed', `${Math.round(player.v * 3.6)} km/h${tags.length ? ' · ' + tags.join(' · ') : ''}`);
   drawStrip();
   // time to the car ahead and behind, at the player's speed
   const others = race.racers.filter((r) => r !== player && !r.dnf && !r.finished);
@@ -203,6 +235,8 @@ function hud(dt) {
   const secs = (g) => (g === Infinity ? '–' : (g / Math.max(4, player.v)).toFixed(1) + 's');
   setText('gaps', `▲ ${secs(near(1))}   ▼ ${secs(near(-1))}`);
   setText('dmgv', `${Math.round(player.damage)}%`); setStyle('dmgbar', 'width', `${Math.round(player.damage)}%`);
+  const tires = Math.round(100 - player.wear);
+  setText('tirev', `${player.compound[0].toUpperCase()} · ${tires}%`); setStyle('tirebar', 'width', `${tires}%`);
   // flash the position green or red when it changes
   if (lastPlace && player.place !== lastPlace && phase === 'race') {
     setClass('pos', 'up', player.place < lastPlace); setClass('pos', 'down', player.place > lastPlace); placeFlash = 0.8;
@@ -213,10 +247,10 @@ function hud(dt) {
   setText('nitro-n', `×${player.nitro}`); setClass('nitro', 'off', !racing || player.nitro <= 0);
   setText('risk-n', `×${player.risk}`); setClass('risk', 'off', !racing || (player.risk <= 0 && !player.riskOn));
   setClass('risk', 'on', player.riskOn);
-  // overtake button: who is ahead, the odds, and whether there is room
+  setClass('speedlines', 'on', player.nitroT > 0 || player.zoneT > 0);
+  // overtake button: ready (yellow), waiting for room (grey, how far to the next passing place),
+  // or nothing to do (grey, no odds)
   target = racing ? race.carAhead(player, 7) : null;
-  // three looks: ready (yellow), waiting for room (grey with how far to the next passing place),
-  // and nothing to do (grey, no odds)
   let ready = false, odds = '', sub = racing ? 'Clear road ahead' : '';
   if (target) {
     const room = race.freeLane(player) !== null, pct = race.overtakeChance(player, target);
@@ -225,7 +259,7 @@ function hud(dt) {
     else if (race.clock - player.lastTry < RETRY_TIME) sub = 'Get ready…';
     else if (room) { ready = true; sub = `vs ${target.name} · ${race.straightness(player.d) > 0.5 ? 'straight' : 'bend'}`; }
     else {
-      const m = race.nextPassingPlace(player.d);
+      const m = race.nextPassingPlace(player.d, player);
       sub = `No room · ${m === Infinity ? 'road too narrow' : m < 8 ? 'opening up' : 'passing place in ' + Math.round(m / 10) * 10 + ' m'}`;
     }
     setText('tag', `${target.name} · ${pct}%`);
@@ -237,10 +271,10 @@ function hud(dt) {
   targetRing.visible = !!target;
   setClass('tag', 'hidden', !target);
   if (target) {
-    const m = looks.get(target).mesh;
-    tmp.set(m.position.x, m.position.y + 1.6, m.position.z).project(view.camera);
+    const g = looks.get(target).group;
+    tmp.set(g.position.x, g.position.y + 1.6, g.position.z).project(view.camera);
     $('tag').style.transform = `translate(${((tmp.x + 1) / 2 * appW()).toFixed(0)}px, ${((1 - tmp.y) / 2 * appH()).toFixed(0)}px) translate(-50%, -100%)`;
-    targetRing.position.set(m.position.x, path.y + 0.03, m.position.z);
+    targetRing.position.set(g.position.x, path.y + 0.03, g.position.z);
   }
 }
 onTap('overtake', () => {
@@ -271,25 +305,66 @@ function drawStrip() {
   }
 }
 
-// What happened in the simulation this frame, turned into messages and camera moments.
+// ---------- big moments: cut-ins and slow motion ----------
+// Cut-in: a slanted banner with the driver and the move they just pulled, one at a time.
+const cutQueue = [];
+let cutBusy = false;
+function cutin(r, title, sub) {
+  if (cutQueue.length > 2) return;
+  cutQueue.push({ r, title, sub });
+  if (!cutBusy) nextCutin();
+}
+function nextCutin() {
+  const c = cutQueue.shift(); if (!c) { cutBusy = false; return; }
+  cutBusy = true;
+  const el = $('cutin');
+  el.className = c.r.isPlayer ? 'mine' : 'theirs';
+  $('cut-name').textContent = c.r.isPlayer ? 'YOU' : c.r.name.toUpperCase();
+  $('cut-title').textContent = c.title; $('cut-sub').textContent = c.sub || '';
+  void el.offsetWidth; el.classList.add('show');
+  setTimeout(() => { el.classList.remove('show'); setTimeout(nextCutin, 250); }, 1500);
+}
+// Slow motion for a moment of real time (the simulation runs slower, the camera frames it).
+const warp = { until: 0, scale: 1 };
+function slowmo(secs, scale) { warp.until = performance.now() + secs * 1000; warp.scale = scale; }
+
+// What happened in the simulation this frame, turned into messages, effects and camera moments.
 function handleEvents() {
   for (const e of race.events) {
+    const involvesMe = (e.a && e.a.isPlayer) || (e.b && e.b.isPlayer);
     if (e.type === 'overtake') {
-      const mine = e.a.isPlayer, theirs = e.b.isPlayer;
-      if (mine || theirs) {
+      const mine = e.a.isPlayer;
+      if (!e.ok) { // the cars touch: sparks between them
+        const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position;
+        fx.sparks(tmp.set((ga.x + gb.x) / 2, path.y, (ga.z + gb.z) / 2));
+      }
+      if (involvesMe) {
         const good = mine === e.ok;
         // a won overtake is announced when it starts; 'passed' below confirms it once the car is by
         toast(mine ? (e.ok ? `Going past ${e.b.name}… (${e.chance}%)` : `Blocked by ${e.b.name} (${e.chance}%)`)
           : (e.ok ? `${e.a.name} is coming past` : `You held off ${e.a.name}`), good ? 'good' : 'bad');
-        keyMoment(e.a, 2.6);
+        keyMoment(e.a, 2.6, e.b);
         if (mine && !e.ok) { shake = 0.35; buzz(60); }
-      } else if (Math.abs(race.gap(player, e.a)) < 25) keyMoment(e.a, 2.0);
-    } else if (e.type === 'passed' && (e.a.isPlayer || e.b.isPlayer)) {
+      } else if (Math.abs(race.gap(player, e.a)) < 25) keyMoment(e.a, 2.0, e.b);
+    } else if (e.type === 'passed' && involvesMe) {
       toast(e.a.isPlayer ? `Passed ${e.b.name}!` : `${e.a.name} got past you`, e.a.isPlayer ? 'good' : 'bad');
       if (e.a.isPlayer) buzz(25);
+    } else if (e.type === 'skill') {
+      // your own moves always get a cut-in; a rival's only when it's used on you
+      if (e.a.isPlayer || (e.b && e.b.isPlayer)) {
+        const s = SKILLS[e.skill];
+        cutin(e.a, s.label, e.b ? (e.a.isPlayer ? `on ${e.b.name}` : 'on you') : s.what);
+        if (e.a.isPlayer) slowmo(0.5, 0.5);
+      }
+    } else if (e.type === 'battle' && involvesMe) {
+      toast('Side by side!', 'good'); keyMoment(e.a, 1.4, e.b); slowmo(1.1, 0.35);
+    } else if (e.type === 'photo' && (involvesMe || e.a.place <= 3)) {
+      toast(`Photo finish! ${e.a.name === 'You' ? 'You' : e.a.name} by ${(e.margin * 1000).toFixed(0)} ms`, involvesMe && e.a.isPlayer ? 'good' : 'bad');
+      keyMoment(e.a, 1.5, e.b); slowmo(1.0, 0.25);
     } else if (e.type === 'dnf') {
       if (e.a.isPlayer) { toast('Wrecked!', 'bad'); buzz([80, 40, 80]); setTimeout(endRace, 1500); }
       else toast(`${e.a.name} is out!`, 'bad');
+      fx.sparks(looks.get(e.a).group.position, 40);
       keyMoment(e.a, 2.0);
     } else if (e.type === 'finish' && e.a.isPlayer) {
       toast(player.place === 1 ? 'You win!' : `Finished P${player.place}`, 'good');
@@ -300,66 +375,90 @@ function handleEvents() {
 }
 
 // ---------- garage ----------
-let tab = 'car';
+let tab = 'tune';
 const money = (n) => '$' + n.toLocaleString('en-US');
 const pips = (base, total) => `<span class="pips">${Array.from({ length: 10 }, (_, k) => `<i class="${k < base ? 'b' : k < total ? 'f' : ''}"></i>`).join('')}</span>`;
+const btn = (label, act, key, can = true, extra = '') => `<button class="buy ${can ? '' : 'off'} ${extra}" data-act="${act}" data-key="${key}" type="button">${label}</button>`;
 function statRow(label, what, base, total, cost, action, key) {
-  const can = cost !== null && cost <= profile.cash;
   return `<div class="row"><div class="info"><div class="name"><span>${label}</span><span>${total}</span></div>${pips(base, total)}<div class="what">${what}</div></div>
-    <button class="buy ${can ? '' : 'off'}" data-act="${action}" data-key="${key}" type="button">${cost === null ? 'Max' : '+1 · ' + money(cost)}</button></div>`;
+    ${btn(cost === null ? 'Max' : '+1 · ' + money(cost), action, key, cost !== null && cost <= profile.cash)}</div>`;
+}
+function modRow(key) {
+  const m = G.MODS[key], lvl = profile.cars[profile.current][key] || 0, cost = G.modCost(profile, key);
+  const label = cost === null ? (m.max > 1 ? `Level ${lvl}` : 'Fitted') : money(cost);
+  return `<div class="row"><div class="info"><div class="name"><span>${m.label}${m.max > 1 ? ` <small class="muted">${lvl}/${m.max}</small>` : ''}</span></div><div class="what">${m.what}</div></div>
+    ${btn(label, 'mod', key, cost !== null && cost <= profile.cash)}</div>`;
 }
 function renderGarage() {
   const p = profile, car = G.CARS[p.current], st = G.carStats(p), up = p.cars[p.current];
   $('g-cash').textContent = money(p.cash);
   $('g-record').textContent = `${p.races} races · ${p.wins} wins · ${p.podiums} podiums`;
-  $('g-car').textContent = car.label; $('g-blurb').textContent = car.blurb;
+  $('g-car').textContent = car.label;
+  $('g-blurb').textContent = `${G.DRIVE_LABEL[car.drive]} · ${G.carWeight(p)} kg. ${car.blurb}`;
   $('g-dmg').textContent = `${up.damage}%`; $('g-dmgbar').style.width = `${up.damage}%`;
   const rc = G.repairCost(p);
   $('g-repair').textContent = rc ? `Repair · ${money(rc)}` : 'No damage';
   $('g-repair').classList.toggle('off', !rc || rc > p.cash);
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   let html = '';
-  if (tab === 'car') { // car base stat shown in blue, upgrades in cyan
-    html = '<p class="small muted">Blue is the car as built, cyan is your upgrades.</p>' + G.CAR_PARTS.map((part) => statRow(part.label, part.what, car[part.key], st[part.key], G.upgradeCost(p, part.key), 'upgrade', part.key)).join('');
+  if (tab === 'tune') { // car base stat shown in blue, upgrades in cyan
+    html = '<p class="small muted">Blue is the car as built, cyan is your upgrades.</p>'
+      + G.CAR_PARTS.map((part) => statRow(part.label, part.what, car[part.key], st[part.key], G.upgradeCost(p, part.key), 'upgrade', part.key)).join('')
+      + modRow('turbo') + modRow('aero')
+      + `<div class="row col"><div class="name">Tire compound <small class="muted">for the next race</small></div><div class="chips">${Object.entries(G.COMPOUNDS).map(([k, w]) => btn(w.split(':')[0], 'compound', k, true, up.compound === k ? 'sel' : 'ghost')).join('')}</div><div class="what">${G.COMPOUNDS[up.compound]}</div></div>`;
+  } else if (tab === 'style') {
+    html = `<div class="row col"><div class="name">Paint</div><div class="swatches">${G.PAINTS.map((c) => `<button type="button" class="sw ${up.paint === c ? 'sel' : ''}" data-act="paint" data-key="${c}" style="background:${c === 'stock' ? 'conic-gradient(#e5484d,#f5c542,#7fd46a,#3b82f6,#e5484d)' : c}" aria-label="${c === 'stock' ? 'Factory colour' : 'Paint ' + c}"></button>`).join('')}</div></div>`
+      + modRow('carbonHood') + modRow('carbonRoof') + modRow('glow')
+      + (up.glow ? `<div class="row col"><div class="name">Glow colour</div><div class="swatches">${G.GLOWS.map((c) => `<button type="button" class="sw ${up.glowColor === c ? 'sel' : ''}" data-act="glowc" data-key="${c}" style="background:${c}" aria-label="Glow ${c}"></button>`).join('')}</div></div>` : '');
   } else if (tab === 'driver') {
     html = G.DRIVER_SKILLS.map((sk) => statRow(sk.label, sk.what, 0, p.driver[sk.key], G.trainCost(p, sk.key), 'train', sk.key)).join('');
+  } else if (tab === 'skills') {
+    html = `<p class="small muted">Signature moves. Equip up to ${G.SKILL_SLOTS}; they trigger by themselves in the race.</p>` + Object.entries(SKILLS).map(([id, s]) => {
+      const owned = p.skills.owned.includes(id), on = p.skills.equipped.includes(id);
+      const b = owned ? btn(on ? 'Equipped' : 'Equip', 'equip', id, true, on ? 'sel' : 'ghost') : btn(money(G.SKILL_PRICE[id]), 'skill', id, G.SKILL_PRICE[id] <= p.cash);
+      return `<div class="row"><div class="info"><div class="name"><span>${s.label}</span></div><div class="what">${s.what}</div></div>${b}</div>`;
+    }).join('');
   } else {
     html = Object.entries(G.CARS).map(([id, c]) => {
       const owned = !!p.cars[id], here = p.current === id, s2 = G.carStats(p, id);
-      const btn = here ? '<button class="buy off" type="button">Driving</button>'
-        : owned ? `<button class="buy" data-act="select" data-key="${id}" type="button">Drive</button>`
-        : `<button class="buy ${c.price <= p.cash ? '' : 'off'}" data-act="buy" data-key="${id}" type="button">${money(c.price)}</button>`;
-      return `<div class="row"><div class="info"><div class="name"><span>${c.label}</span></div><div class="stats3"><span>Engine ${s2.eng}</span><span>Tires ${s2.grip}</span><span>Armour ${s2.arm}</span></div><div class="what">${c.blurb}</div></div>${btn}</div>`;
+      const b = here ? btn('Driving', 'none', id, false) : owned ? btn('Drive', 'select', id) : btn(money(c.price), 'buy', id, c.price <= p.cash);
+      return `<div class="row"><div class="info"><div class="name"><span>${c.label}</span><small class="muted">${G.DRIVE_LABEL[c.drive]} · ${owned ? G.carWeight(p, id) : c.weight} kg</small></div><div class="stats3"><span>Engine ${s2.eng}</span><span>Tires ${s2.grip}</span><span>Armour ${s2.arm}</span></div><div class="what">${c.blurb}</div></div>${b}</div>`;
     }).join('');
   }
   $('g-rows').innerHTML = html;
-  showPreview(p.current);
+  showPreview();
 }
 $('g-rows').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
-  const { act, key } = b.dataset;
-  const done = act === 'upgrade' ? G.upgrade(profile, key) : act === 'train' ? G.train(profile, key)
-    : act === 'buy' ? G.buyCar(profile, key) : act === 'select' ? G.selectCar(profile, key) : false;
-  if (!done && act !== 'select') toast('Not enough cash', 'bad');
+  const { act, key } = b.dataset, p = profile;
+  const actions = {
+    upgrade: () => G.upgrade(p, key), train: () => G.train(p, key), buy: () => G.buyCar(p, key), select: () => G.selectCar(p, key),
+    mod: () => G.buyMod(p, key), paint: () => G.setPaint(p, key), glowc: () => G.setGlowColor(p, key), compound: () => G.setCompound(p, key),
+    skill: () => G.buySkill(p, key), equip: () => G.toggleSkill(p, key) || (toast(`Only ${G.SKILL_SLOTS} skills at once: unequip one first`, 'bad'), true), none: () => true,
+  };
+  if (!actions[act]()) toast('Not enough cash', 'bad');
   renderGarage();
 });
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; renderGarage(); }));
 $('g-repair').addEventListener('click', () => { if (G.repair(profile)) renderGarage(); else if (G.repairCost(profile)) toast('Not enough cash', 'bad'); });
 $('g-reset').addEventListener('click', () => { if (confirm('Start over? Your cash, cars and upgrades will be reset.')) { profile = G.resetProfile(); renderGarage(); } });
 
-// A small turntable showing the current car.
-const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(30, 150 / 102, 0.1, 50), mesh: null, id: null };
+// A small turntable showing the current car, exactly as styled.
+const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(30, 150 / 102, 0.1, 50), car: null, key: null };
 pv.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.renderer.setSize(150, 102, false);
 pv.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
 const pvSun = new THREE.DirectionalLight(0xffffff, 1.6); pvSun.position.set(3, 5, 4); pv.scene.add(pvSun);
-pv.camera.position.set(0, 2.2, 5.2); pv.camera.lookAt(0, 0.4, 0);
-async function showPreview(id) {
-  if (pv.id === id) return;
-  pv.id = id;
-  const m = await loadCar(G.CARS[id].kit, id);
-  if (pv.mesh) pv.scene.remove(pv.mesh);
-  pv.mesh = new THREE.Mesh(m.geo, m.mat); pv.mesh.scale.setScalar(1.6 / m.width);
-  pv.scene.add(pv.mesh);
+pv.camera.position.set(0, 2.4, 5.2); pv.camera.lookAt(0, 0.35, 0);
+async function showPreview() {
+  const id = profile.current, style = G.carStyle(profile), key = id + JSON.stringify(style);
+  if (pv.key === key) return;
+  pv.key = key;
+  const car = await makeCar(G.CARS[id].kit, id, style);
+  if (pv.key !== key) return; // a newer change arrived while loading
+  if (pv.car) pv.scene.remove(pv.car.group);
+  car.group.scale.setScalar(1.6 / car.width);
+  if (pv.car) car.group.rotation.y = pv.car.group.rotation.y;
+  pv.car = car; pv.scene.add(car.group);
 }
 
 // ---------- flow ----------
@@ -368,17 +467,22 @@ async function newRace() {
   phase = 'loading';
   setClass('garage', 'hidden', true); setClass('results', 'hidden', true); setClass('loading', 'hidden', false);
   setSeed(seed++);
+  const w = $('weather').value;
+  weather = w === 'random' ? pick(['clear', 'clear', 'rain', 'night']) : w;
+  applyWeather(weather);
   await buildCourse($('course').value, $('size').value);
   await buildField();
   moment = null; lastPlace = 0;
   race.racers.forEach(placeCar);
   setCam('follow');
-  const m = looks.get(player).mesh;
-  view.tx = m.position.x; view.tz = m.position.z; view.tzoom = followZoom(); view.jump();
+  const g = looks.get(player).group;
+  view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom(); view.jump();
+  fx.setWeather(weather, g.position);
   setClass('loading', 'hidden', true); setClass('hud', 'hidden', false); setClass('controls', 'hidden', false);
   playerRing.visible = true;
   measure();
   phase = 'countdown'; countdown = 3.5;
+  if (weather !== 'clear') toast(weather === 'rain' ? 'Rain: less grip for everyone' : 'Night race', 'good');
 }
 function endRace() {
   if (phase === 'done') return;
@@ -389,9 +493,9 @@ function endRace() {
   $('result-cash').textContent = player.dnf ? 'No prize money · the car needs repairs' : `+$${prize}${player.damage >= 1 ? ` · ${Math.round(player.damage)}% damage to repair` : ''}`;
   const gained = player.grid - (pi + 1);
   if (!player.dnf) $('result-cash').textContent += ` · ${gained > 0 ? `gained ${gained} place${gained > 1 ? 's' : ''}` : gained < 0 ? `lost ${-gained}` : 'held your place'}`;
-  $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span>${r.name}${r.dnf ? ' · out' : ''}</li>`).join('');
+  $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span>${r.name}${r.skills.length ? ` <small class="muted">${SKILLS[r.skills[0]].label}</small>` : ''}${r.dnf ? ' · out' : ''}</li>`).join('');
   setClass('results', 'hidden', false); setClass('controls', 'hidden', true);
-  targetRing.visible = false; setClass('tag', 'hidden', true);
+  targetRing.visible = false; setClass('tag', 'hidden', true); setClass('speedlines', 'on', false);
   measure();
 }
 $('start').addEventListener('click', newRace);
@@ -410,29 +514,32 @@ function measure() {
   const bottomEl = !$('controls').classList.contains('hidden') ? $('controls') : !$('results').classList.contains('hidden') ? $('results') : null;
   view.bottom = bottomEl ? appH() - (bottomEl.getBoundingClientRect().top - top) : 0;
   $('toast').style.top = `${view.top + 10}px`; // messages sit just under the HUD, off the road
+  $('cutin').style.top = `${view.top + 54}px`;
 }
 addEventListener('resize', () => { renderer.setSize(appW(), appH()); measure(); });
 
 // ---------- loop ----------
 let last = performance.now();
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000) * TIMESCALE; last = now;
+  const real = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = real * TIMESCALE * (warp.until > now ? warp.scale : 1);
   if (race && phase !== 'menu' && phase !== 'loading') {
     if (countdown > -1) {
-      countdown -= dt;
+      countdown -= real * TIMESCALE;
       setText('count', countdown > 0.5 ? String(Math.ceil(countdown - 0.5)) : 'GO!');
       setClass('count', 'hidden', countdown < -0.6);
       if (countdown <= 0 && phase === 'countdown') { phase = 'race'; buzz(30); }
     }
     if (phase === 'race' || phase === 'done') { race.step(dt); handleEvents(); }
     race.racers.forEach(placeCar);
-    const pm = looks.get(player).mesh;
-    playerRing.position.set(pm.position.x, path.y + 0.03, pm.position.z);
+    const pg = looks.get(player).group;
+    playerRing.position.set(pg.position.x, path.y + 0.03, pg.position.z);
     hud(dt);
-    updateCamera(dt);
-  } else view.update(dt);
+    updateCamera(real);
+    fx.update(dt, race.racers, looks, path.y, view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
+  } else view.update(real);
   renderer.render(scene, view.camera);
-  if (phase === 'menu' && pv.mesh) { pv.mesh.rotation.y += dt * 0.8; pv.renderer.render(pv.scene, pv.camera); }
+  if (phase === 'menu' && pv.car) { pv.car.group.rotation.y += real * 0.8; pv.renderer.render(pv.scene, pv.camera); }
   requestAnimationFrame(loop);
 }
 $('build').textContent = 'Build ' + BUILD;
@@ -444,4 +551,4 @@ await buildCourse('mountain', 'm');
 view.tx = view.bounds.cx; view.tz = view.bounds.cz; view.jump();
 requestAnimationFrame(loop);
 // for poking at the race from the browser console
-window.autolite = { get race() { return race; }, get player() { return player; }, get phase() { return phase; }, mesh: (r) => looks.get(r).mesh };
+window.autolite = { get race() { return race; }, get player() { return player; }, get phase() { return phase; }, mesh: (r) => looks.get(r).group };

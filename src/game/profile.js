@@ -1,50 +1,88 @@
-// The player's garage: cash, driver, owned cars and their upgrades. Saved in the browser
-// (localStorage) so it survives closing the page. No rendering or DOM here.
+// The player's garage: cash, driver, owned cars and their upgrades and styling. Saved in the
+// browser (localStorage) so it survives closing the page. No rendering or DOM here.
+import { SKILLS } from './sim.js?v=20261205-023642';
 
 const KEY = 'autolite.profile.v1';
 export const MAX_STAT = 10;
+export const SKILL_SLOTS = 2;
 
-// Cars you can own. Base stats before upgrades; price 0 is the starter car.
+// Cars you can own: base stats, weight (kg) and drive layout. Price 0 is the starter car.
 export const CARS = {
-  'hatchback-sports': { kit: 'car', label: 'Hot hatch', price: 0, eng: 4, grip: 6, arm: 5, blurb: 'Nimble and forgiving. Weak on long straights.' },
-  'sedan-sports': { kit: 'car', label: 'Sports sedan', price: 700, eng: 6, grip: 5, arm: 6, blurb: 'Solid all-rounder that can take a hit.' },
-  'race': { kit: 'car', label: 'Race car', price: 1400, eng: 7, grip: 7, arm: 3, blurb: 'Fast and sharp, but fragile.' },
-  'race-future': { kit: 'car', label: 'Prototype', price: 2400, eng: 9, grip: 6, arm: 3, blurb: 'Huge top speed. Handle with care.' },
+  'hatchback-sports': { kit: 'car', label: 'Hot hatch', price: 0, eng: 4, grip: 6, arm: 5, weight: 1050, drive: 'fwd', blurb: 'Light, nimble and forgiving. Front-drive: steady, but no drifter.' },
+  'sedan-sports': { kit: 'car', label: 'Sports sedan', price: 700, eng: 6, grip: 5, arm: 6, weight: 1350, drive: 'rwd', blurb: 'Rear-drive all-rounder that can take a hit and loves to slide.' },
+  'race': { kit: 'car', label: 'Race car', price: 1400, eng: 7, grip: 7, arm: 3, weight: 900, drive: 'rwd', blurb: 'Featherweight and sharp. Fragile in a scrap.' },
+  'race-future': { kit: 'car', label: 'Prototype', price: 2400, eng: 9, grip: 6, arm: 3, weight: 1000, drive: 'awd', blurb: 'All-wheel-drive rocket. Grips instead of sliding.' },
 };
+export const DRIVE_LABEL = { fwd: 'Front-drive', rwd: 'Rear-drive', awd: 'All-wheel drive' };
 export const CAR_PARTS = [
   { key: 'eng', label: 'Engine', what: 'Top speed and acceleration; overtakes on straights' },
   { key: 'grip', label: 'Tires', what: 'Speed through bends; overtakes in bends' },
-  { key: 'arm', label: 'Armour', what: 'Less damage from failed overtakes' },
+  { key: 'arm', label: 'Armour', what: 'Less damage from contact' },
 ];
 export const DRIVER_SKILLS = [
   { key: 'rc', label: 'Racecraft', what: 'The biggest factor in every overtake' },
   { key: 'ctl', label: 'Control', what: 'Speed through bends; overtakes in bends' },
   { key: 'nrv', label: 'Nerve', what: 'Makes the Risk boost stronger' },
+  { key: 'dft', label: 'Drift', what: 'Slide through hairpins and keep your speed' },
 ];
+// Bolt-ons: each is bought per car. Weight changes are in kg.
+export const MODS = {
+  turbo: { label: 'Turbo', what: '+1 nitro charge per race (two levels)', price: [260, 420], max: 2 },
+  aero: { label: 'Rear spoiler', what: '+5% grip in bends, -3% top speed', price: [180], max: 1, kg: 10 },
+  carbonHood: { label: 'Carbon hood', what: '-40 kg: quicker everywhere', price: [220], max: 1, kg: -40 },
+  carbonRoof: { label: 'Carbon roof', what: '-30 kg, lower centre of gravity', price: [200], max: 1, kg: -30 },
+  glow: { label: 'Underglow', what: 'Pure style. Best at night.', price: [120], max: 1 },
+};
+export const COMPOUNDS = { soft: 'Soft: most grip, wears fast', medium: 'Medium: balanced', hard: 'Hard: less grip, lasts' };
+export const PAINTS = ['stock', '#e5484d', '#f08a3c', '#f5c542', '#7fd46a', '#3ec7c2', '#3b82f6', '#8b5cf6', '#ec4899', '#f2f2f5', '#2a2c35'];
+export const GLOWS = ['#5ed3e0', '#ec4899', '#7fd46a', '#f5c542'];
+export const SKILL_PRICE = { late_brake: 350, inside_line: 450, wall: 400, slip_master: 380, drift_king: 420, zone: 600 };
 export const PRIZE = [300, 220, 160, 120, 90, 70, 50, 40, 30, 20];
 
+const freshCar = () => ({ eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
 function fresh() {
   return {
     cash: 400, races: 0, wins: 0, podiums: 0,
-    driver: { name: 'You', rc: 4, ctl: 4, nrv: 4 },
+    driver: { name: 'You', rc: 4, ctl: 4, nrv: 4, dft: 3 },
+    skills: { owned: [], equipped: [] },
     current: 'hatchback-sports',
-    cars: { 'hatchback-sports': { eng: 0, grip: 0, arm: 0, damage: 0 } }, // upgrade levels and damage %
+    cars: { 'hatchback-sports': freshCar() },
   };
 }
+// Older saves are filled in with anything added since.
+function upgradeSave(p) {
+  p.driver = { dft: 3, ...p.driver };
+  p.skills = p.skills || { owned: [], equipped: [] };
+  for (const id of Object.keys(p.cars)) p.cars[id] = { ...freshCar(), ...p.cars[id] };
+  return p;
+}
 export function loadProfile() {
-  try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && p.driver && p.cars) return p; } catch { /* private mode or bad data */ }
+  try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && p.driver && p.cars) return upgradeSave(p); } catch { /* private mode or bad data */ }
   return fresh();
 }
 export function saveProfile(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable */ } }
 export function resetProfile() { const p = fresh(); saveProfile(p); return p; }
 
-// The stats the race uses for the player: car base + upgrades, plus the driver's skills.
+// ---- what the race uses ----
+export function carWeight(p, id = p.current) {
+  const c = p.cars[id];
+  return CARS[id].weight + Object.entries(MODS).reduce((w, [k, m]) => w + (m.kg && c[k] ? m.kg : 0), 0);
+}
 export function carStats(p, id = p.current) {
-  const base = CARS[id], up = p.cars[id] || { eng: 0, grip: 0, arm: 0 };
+  const base = CARS[id], up = p.cars[id] || freshCar();
   return { eng: Math.min(MAX_STAT, base.eng + up.eng), grip: Math.min(MAX_STAT, base.grip + up.grip), arm: Math.min(MAX_STAT, base.arm + up.arm) };
 }
+export function carStyle(p, id = p.current) {
+  const c = p.cars[id];
+  return { paint: c.paint, carbonHood: !!c.carbonHood, carbonRoof: !!c.carbonRoof, spoiler: !!c.aero, glow: c.glow ? c.glowColor : null };
+}
 export function playerEntrant(p) {
-  return { name: p.driver.name, isPlayer: true, model: [CARS[p.current].kit, p.current], ...p.driver, ...carStats(p), damage: p.cars[p.current].damage };
+  const c = p.cars[p.current];
+  return {
+    name: p.driver.name, isPlayer: true, model: [CARS[p.current].kit, p.current], ...p.driver, ...carStats(p),
+    weight: carWeight(p), drive: CARS[p.current].drive, aero: c.aero, compound: c.compound, turbo: c.turbo,
+    skills: [...p.skills.equipped], damage: c.damage, style: carStyle(p),
+  };
 }
 
 // ---- prices ----
@@ -52,17 +90,38 @@ export function playerEntrant(p) {
 export const upgradeCost = (p, part) => { const s = carStats(p)[part]; return s >= MAX_STAT ? null : 40 + 30 * s; };
 export const trainCost = (p, skill) => { const s = p.driver[skill]; return s >= MAX_STAT ? null : 30 + 30 * s; };
 export const repairCost = (p) => Math.ceil(p.cars[p.current].damage * 2.5);
+export const modCost = (p, mod) => { const lvl = p.cars[p.current][mod] || 0, m = MODS[mod]; return lvl >= m.max ? null : m.price[lvl]; };
 
 // ---- actions: each returns true if it happened ----
 function spend(p, cost) { if (cost === null || cost > p.cash) return false; p.cash -= cost; return true; }
-export function upgrade(p, part) { if (!spend(p, upgradeCost(p, part))) return false; p.cars[p.current][part]++; saveProfile(p); return true; }
+const car = (p) => p.cars[p.current];
+export function upgrade(p, part) { if (!spend(p, upgradeCost(p, part))) return false; car(p)[part]++; saveProfile(p); return true; }
 export function train(p, skill) { if (!spend(p, trainCost(p, skill))) return false; p.driver[skill]++; saveProfile(p); return true; }
-export function repair(p) { const c = repairCost(p); if (!c || !spend(p, c)) return false; p.cars[p.current].damage = 0; saveProfile(p); return true; }
+export function repair(p) { const c = repairCost(p); if (!c || !spend(p, c)) return false; car(p).damage = 0; saveProfile(p); return true; }
+export function buyMod(p, mod) { if (!spend(p, modCost(p, mod))) return false; car(p)[mod] = (car(p)[mod] || 0) + 1; saveProfile(p); return true; }
+export function setPaint(p, paint) { car(p).paint = paint; saveProfile(p); return true; }
+export function setGlowColor(p, color) { car(p).glowColor = color; saveProfile(p); return true; }
+export function setCompound(p, compound) { car(p).compound = compound; saveProfile(p); return true; }
 export function buyCar(p, id) {
   if (p.cars[id] || !spend(p, CARS[id].price)) return false;
-  p.cars[id] = { eng: 0, grip: 0, arm: 0, damage: 0 }; p.current = id; saveProfile(p); return true;
+  p.cars[id] = freshCar(); p.current = id; saveProfile(p); return true;
 }
 export function selectCar(p, id) { if (!p.cars[id]) return false; p.current = id; saveProfile(p); return true; }
+export function buySkill(p, id) {
+  if (p.skills.owned.includes(id) || !spend(p, SKILL_PRICE[id])) return false;
+  p.skills.owned.push(id);
+  if (p.skills.equipped.length < SKILL_SLOTS) p.skills.equipped.push(id);
+  saveProfile(p); return true;
+}
+// Equip or unequip a skill you own. Returns false if both slots are full.
+export function toggleSkill(p, id) {
+  const eq = p.skills.equipped;
+  if (eq.includes(id)) p.skills.equipped = eq.filter((s) => s !== id);
+  else if (eq.length < SKILL_SLOTS && p.skills.owned.includes(id)) eq.push(id);
+  else return false;
+  saveProfile(p); return true;
+}
+export { SKILLS };
 
 // After a race: prize money, record, and the damage the car comes back with.
 export function recordRace(p, place, damage, wrecked) {
@@ -70,7 +129,7 @@ export function recordRace(p, place, damage, wrecked) {
   p.cash += prize; p.races++;
   if (!wrecked && place === 1) p.wins++;
   if (!wrecked && place <= 3) p.podiums++;
-  p.cars[p.current].damage = Math.min(100, Math.round(wrecked ? Math.max(damage, 60) : damage));
+  car(p).damage = Math.min(100, Math.round(wrecked ? Math.max(damage, 60) : damage));
   saveProfile(p);
   return prize;
 }

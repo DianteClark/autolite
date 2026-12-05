@@ -37,7 +37,8 @@
   .strip i.me { background: #F5C542; z-index: 2; width: 10px; height: 10px; top: 0; margin-left: -5px; }
   .strip i.tgt { background: #E5484D; z-index: 1; } .strip i.out { background: #555; }
   .gaps { font-size: 11px; color: #A3A7B7; text-align: center; font-variant-numeric: tabular-nums; white-space: pre; }
-  .bars { font-size: 11px; color: #A3A7B7; }
+  .bars { font-size: 11px; color: #A3A7B7; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #tirebar { height: 100%; width: 100%; background: #7FD46A; }
   .bars div > span { display: flex; justify-content: space-between; margin-bottom: 3px; }
   .bars .track { height: 6px; }
   #dmgbar { height: 100%; width: 0; background: #E5484D; }
@@ -83,8 +84,8 @@
   .carline h1 { font-size: 20px; } .carline p { font-size: 13px; margin-top: 2px; }
   .dmgline { display: flex; gap: 10px; align-items: center; } .grow { flex: 1; display: flex; flex-direction: column; gap: 4px; }
   .dmg { height: 100%; background: #E5484D; }
-  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #23252F; padding: 4px; border-radius: 8px; }
-  .tabs button { height: 40px; border: 0; border-radius: 6px; background: transparent; color: #A3A7B7; font-weight: 700; font-size: 14px; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; background: #23252F; padding: 4px; border-radius: 8px; }
+  .tabs button { height: 40px; border: 0; border-radius: 6px; background: transparent; color: #A3A7B7; font-weight: 700; font-size: 13px; padding: 0; }
   .tabs button.on { background: #343745; color: #F2F2F5; }
   .rows { display: flex; flex-direction: column; gap: 8px; }
   .row { display: flex; align-items: center; gap: 10px; background: #23252F; border-radius: 8px; padding: 10px; }
@@ -96,6 +97,30 @@
   .buy { min-width: 84px; height: 44px; border-radius: 8px; border: 0; background: #F5C542; color: #16171F; font-weight: 800; font-size: 14px; }
   .buy.off { background: #343745; color: #A3A7B7; }
   .stats3 { display: flex; gap: 10px; font-size: 12px; color: #A3A7B7; }
+  .row.col { flex-direction: column; align-items: stretch; gap: 8px; }
+  .row .name small { font-weight: 500; margin-left: 6px; }
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .buy.ghost { background: #343745; color: #F2F2F5; } .buy.sel { background: #5ED3E0; color: #16171F; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #23252F; box-shadow: 0 0 0 2px #343745; padding: 0; }
+  .sw.sel { box-shadow: 0 0 0 3px #F5C542; }
+  /* cut-in: a slanted banner that slides across, MF Ghost style */
+  #cutin { position: absolute; left: 0; right: 0; top: 140px; pointer-events: none; overflow: hidden; height: 74px; z-index: 6; }
+  #cutin .slab { position: absolute; left: 0; right: 0; top: 6px; height: 62px; transform: translateX(-110%) skewX(-14deg);
+    background: linear-gradient(90deg, #16171F 0 18px, var(--cut) 18px 26px, #16171FEE 26px); border-top: 2px solid var(--cut); border-bottom: 2px solid var(--cut);
+    display: flex; flex-direction: column; justify-content: center; padding-left: 40px; transition: transform 0.28s cubic-bezier(.2,.9,.3,1); }
+  #cutin.show .slab { transform: translateX(0) skewX(-14deg); }
+  #cutin.mine { --cut: #F5C542; } #cutin.theirs { --cut: #E5484D; }
+  #cut-name { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: var(--cut); transform: skewX(14deg); }
+  #cut-title { font-size: 22px; font-weight: 900; font-style: italic; letter-spacing: 1px; text-transform: uppercase; transform: skewX(14deg); }
+  #cut-sub { font-size: 12px; font-style: normal; color: #A3A7B7; transform: skewX(14deg); }
+  /* nitro speed lines */
+  #speedlines { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+    background: repeating-linear-gradient(100deg, transparent 0 46px, rgba(255,255,255,0.10) 46px 48px, transparent 48px 97px);
+    mask-image: radial-gradient(ellipse at center, transparent 35%, #000 75%); -webkit-mask-image: radial-gradient(ellipse at center, transparent 35%, #000 75%); }
+  #speedlines.on { opacity: 1; animation: rush 0.25s linear infinite; }
+  @keyframes rush { from { background-position: 0 0; } to { background-position: 0 97px; } }
+  #app[data-weather="night"] #hud, #app[data-weather="night"] #controls { background: #0b0c12EE; }
   .link { background: none; border: 0; color: #A3A7B7; text-decoration: underline; font-size: 12px; padding: 0; }
   .go.alt { background: #23252F; color: #F2F2F5; border: 2px solid #343745; }
   #result-cash { font-size: 20px; font-weight: 800; color: #7FD46A; }
@@ -122,6 +147,7 @@
   <div id="gaps" class="gaps"></div>
   <div class="bars">
     <div><span>DAMAGE <b id="dmgv"></b></span><div class="track"><div id="dmgbar"></div></div></div>
+    <div><span>TIRES <b id="tirev"></b></span><div class="track"><div id="tirebar"></div></div></div>
   </div>
 </div>
 
@@ -131,7 +157,9 @@
   <button id="risk" type="button">Risk<b id="risk-n">×1</b></button>
 </div>
 
+<div id="speedlines" aria-hidden="true"></div>
 <div id="tag" class="hidden"></div>
+<div id="cutin" aria-live="polite"><div class="slab"><span id="cut-name"></span><strong id="cut-title"></strong><em id="cut-sub"></em></div></div>
 <div id="toast"></div>
 <div id="count" class="hidden"></div>
 <div id="loading" class="hidden">Building the course…</div>
@@ -149,9 +177,11 @@
     <button id="g-repair" class="buy" type="button"></button>
   </div>
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="car" class="on">Car</button>
+    <button type="button" role="tab" data-tab="tune" class="on">Tune</button>
+    <button type="button" role="tab" data-tab="style">Style</button>
     <button type="button" role="tab" data-tab="driver">Driver</button>
-    <button type="button" role="tab" data-tab="cars">Showroom</button>
+    <button type="button" role="tab" data-tab="skills">Skills</button>
+    <button type="button" role="tab" data-tab="cars">Cars</button>
   </div>
   <div id="g-rows" class="rows"></div>
   <div class="grid">
@@ -160,6 +190,9 @@
     </label>
     <label>Length
       <select id="size"><option value="s">Short (3 laps)</option><option value="m" selected>Medium (2 laps)</option><option value="l">Long (1 lap)</option><option value="xl">Epic (1 lap)</option></select>
+    </label>
+    <label>Weather
+      <select id="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="night">Night</option><option value="random">Surprise me</option></select>
     </label>
   </div>
   <button id="start" class="go" type="button">Race</button>
@@ -177,6 +210,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-020634"></script>
+<script type="module" src="src/race.js?v=20261205-023642"></script>
 </body>
 </html>
