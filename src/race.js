@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-075423';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-075423';
-import { STEP } from './lib/courses.js?v=20261205-075423';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-075423';
-import { IsoView } from './lib/view.js?v=20261205-075423';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-075423';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-075423';
+import { setSeed, rng } from './lib/rng.js?v=20261205-075549';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-075549';
+import { STEP } from './lib/courses.js?v=20261205-075549';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-075549';
+import { IsoView } from './lib/view.js?v=20261205-075549';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-075549';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-075549';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-075423';
-import * as G from './game/profile.js?v=20261205-075423';
-import * as S from './game/saves.js?v=20261205-075423';
-import * as SN from './game/season.js?v=20261205-075423';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-075423';
-import { createAudio } from './game/audio.js?v=20261205-075423';
+import { createFx } from './game/fx.js?v=20261205-075549';
+import * as G from './game/profile.js?v=20261205-075549';
+import * as S from './game/saves.js?v=20261205-075549';
+import * as SN from './game/season.js?v=20261205-075549';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-075549';
+import { createAudio } from './game/audio.js?v=20261205-075549';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -303,6 +303,12 @@ function popup(r, text, cls = '') {
   const el = document.createElement('b'); el.textContent = text; el.className = cls;
   el.style.left = `${((tmp.x + 1) / 2 * appW()).toFixed(0)}px`; el.style.top = `${((1 - tmp.y) / 2 * appH()).toFixed(0)}px`;
   $('popups').appendChild(el); setTimeout(() => el.remove(), 1150);
+}
+// The kinds of road this driver has won on (for the Grand Tour medal)
+function wonOn(place) {
+  const w = profile.wonOn = profile.wonOn || [];
+  if (place === 1 && !player.dnf && courseType && !w.includes(courseType)) w.push(courseType);
+  return w.length;
 }
 // Drifting particles in the air: snow, desert dust, falling leaves in the woods, blossom by the lake
 const ambientFor = (st) => (path.autumn || st === 'forest' ? 'leaves' : { snow: 'snow', desert: 'dust', lake: 'petals' }[st] || null);
@@ -902,7 +908,8 @@ function endRace() {
     profile.cash += reward; dailyNote = `Daily challenge reward: +$${reward}`;
   }
   const medals = G.awardMedals(profile, { place: player.dnf ? 99 : pi + 1, wrecked: player.dnf, stats: ps, gained: player.grid - (pi + 1), fastest, combo: stats.bestCombo,
-    rattled: stats.rattled, weather: race.weather, champion: false, daily: !!(offer && offer.daily), beatNemesis, photoWin: stats.photoWin });
+    rattled: stats.rattled, weather: race.weather, champion: false, daily: !!(offer && offer.daily), beatNemesis, photoWin: stats.photoWin,
+    course: courseType, wonOn: wonOn(pi + 1), damage: player.damage, cars: Object.keys(profile.cars).length });
   G.saveProfile(profile);
   $('result-stats').innerHTML = [
     ['Overtakes', `${ps.passes}${ps.fails ? `/${ps.passes + ps.fails}` : ''}`], ['Blocks', `${ps.defends}/${ps.blocks}`], ['Best combo', stats.bestCombo ? `${stats.bestCombo}×` : '–'],

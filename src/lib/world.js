@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-075423';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-075423';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-075423';
+import { rng } from './rng.js?v=20261205-075549';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-075549';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-075549';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -34,7 +34,7 @@ async function addProps(props) {
 async function buildCircuit(opts) {
   const layout = generateLayout(opts.size);
   path = buildPath(layout);
-  path.y = -1.0; // road surface height inside Racing Kit pieces
+  path.y = -1.0; path.style = 'circuit'; // road surface height inside Racing Kit pieces
   path.pw = new Float32Array(path.n).fill(ROAD_W);
   groundInfo = { color: 0x5aa454, y: path.y - 0.03 };
   const types = { S: await loadModel('race', 'track-road-straight'), A: await loadModel('race', 'track-road-corner-large'), B: await loadModel('race', 'track-road-corner-large', true) };

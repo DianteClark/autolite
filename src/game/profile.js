@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-075423';
-import * as S from './saves.js?v=20261205-075423';
+import { SKILLS } from './sim.js?v=20261205-075549';
+import * as S from './saves.js?v=20261205-075549';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -208,6 +208,10 @@ export const MEDALS = {
   stylist: { label: 'Stylist', what: 'Race number, livery and a special finish on one car', cash: 100, check: (x) => x.styled },
   heat: { label: 'Feel the Heat', what: 'Win a season at Heat 1 or higher', cash: 800, check: (x) => x.champion && x.heat >= 1 },
   photo: { label: 'By a Nose', what: 'Win a photo finish', cash: 200, check: (x) => x.photoWin },
+  touge: { label: 'Touge King', what: 'Win on the hairpin touge', cash: 250, check: (x) => x.place === 1 && x.course === 'touge' },
+  tour: { label: 'Grand Tour', what: 'Win on six different kinds of road', cash: 500, check: (x) => (x.wonOn || 0) >= 6 },
+  garage: { label: 'Car Nut', what: 'Own eight cars', cash: 600, check: (x) => x.cars >= 8 },
+  survivor: { label: 'Survivor', what: 'Finish a race with over 60% damage', cash: 150, check: (x) => !x.wrecked && x.place < 99 && x.damage > 60 },
 };
 // Award any medals earned; returns the new ones.
 export function awardMedals(p, x) {
