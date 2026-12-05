@@ -1,4 +1,4 @@
-import * as P from './portrait.js?v=20261205-083742';
+import * as P from './portrait.js?v=20261205-145340';
 // Save slots and transfer codes. Several named profiles live in the browser's localStorage;
 // any of them can be turned into a transfer code (letters and digits in groups of five) that
 // holds the whole save, works offline, and can be typed or pasted back in on another device.

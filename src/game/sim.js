@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-083742';
-import { CAR_W } from '../lib/models.js?v=20261205-083742';
-import { STEP } from '../lib/courses.js?v=20261205-083742';
+import { rng } from '../lib/rng.js?v=20261205-145340';
+import { CAR_W } from '../lib/models.js?v=20261205-145340';
+import { STEP } from '../lib/courses.js?v=20261205-145340';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -146,7 +146,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   function overtakeChance(a, b, trigger = false) {
     let p = 50 + 5 * (stat(a, 'rc') - stat(b, 'rc'));
     const dist = gap(a, b); if (dist > FOLLOW_GAP + 1) p -= (dist - FOLLOW_GAP - 1) * 2; // attacking from further back
-    p += b.pressure * 0.1 + (b.mistakeT > 0 ? 20 : 0); // a rattled driver leaves the door open
+    p += Math.max(0, b.pressure) * 0.1 + (b.mistakeT > 0 ? 20 : 0); // a rattled driver leaves the door open
     const f = straightness(a.d); // straights favour the engine, bends favour tires and control
     p += f * 3 * (stat(a, 'eng') - stat(b, 'eng')) + (1 - f) * 3 * ((tireGrip(a) - tireGrip(b)) + (stat(a, 'ctl') - stat(b, 'ctl')));
     const traffic = race.racers.filter((c) => c !== a && c !== b && onTrack(c) && Math.abs(gap(a, c)) < 6).length;
@@ -302,7 +302,8 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         if (prey && race.green && !prey.finished && prey.mistakeT <= 0) {
           prey.pressure += dt * Math.max(7, 17 + 2 * (stat(r, 'rc') - stat(prey, 'nrv')) + (r.isPlayer ? 3 : 0));
           prey.pressedT = 0.3;
-          if (prey.pressure >= 100) { prey.pressure = 0; prey.mistakeT = MISTAKE_TIME; prey.stats.mistakes++; race.events.push({ type: 'mistake', a: prey, b: r }); }
+        // after a mistake a driver gathers themselves: the next one takes half as long again to build
+          if (prey.pressure >= 100) { prey.pressure = -50; prey.mistakeT = MISTAKE_TIME; prey.stats.mistakes++; race.events.push({ type: 'mistake', a: prey, b: r }); }
         }
         const ahead = carAhead(r);
         if (ahead) {
@@ -329,7 +330,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         if (race.green) r.wear = Math.min(100, r.wear + r.v * dt / (laps * L) * COMPOUND[r.compound].wear * r.wearMul * (r.pushT > 0 ? 3 : 1) * [0.5, 1, 1.7][r.pace + 1] * (SAND ? 1.3 : 1) * (1 + Math.abs(r.drift) * 1.5));
         if (race.green && r.drift) { r.stats.drift += r.v * dt * Math.min(1, Math.abs(r.drift) * 3); }
         if (r.mistakeT > 0) vt = Math.min(vt, r.v); // off line: no gaining speed
-        if (!(r.pressedT > 0)) r.pressure = Math.max(0, r.pressure - dt * 6);
+        if (!(r.pressedT > 0)) r.pressure = r.pressure > 0 ? Math.max(0, r.pressure - dt * 6) : Math.min(0, r.pressure + dt * 6);
         r.pressedT = (r.pressedT || 0) - dt;
         r.stats.topV = Math.max(r.stats.topV, r.v);
         // rivals manage their tires too: attack when fresh near the end, save when worn

@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-083742';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-083742';
-import { STEP } from './lib/courses.js?v=20261205-083742';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-083742';
-import { IsoView } from './lib/view.js?v=20261205-083742';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-083742';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-083742';
+import { setSeed, rng } from './lib/rng.js?v=20261205-145340';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-145340';
+import { STEP } from './lib/courses.js?v=20261205-145340';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-145340';
+import { IsoView } from './lib/view.js?v=20261205-145340';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-145340';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-145340';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-083742';
-import * as G from './game/profile.js?v=20261205-083742';
-import * as S from './game/saves.js?v=20261205-083742';
-import * as SN from './game/season.js?v=20261205-083742';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-083742';
-import { createAudio } from './game/audio.js?v=20261205-083742';
+import { createFx } from './game/fx.js?v=20261205-145340';
+import * as G from './game/profile.js?v=20261205-145340';
+import * as S from './game/saves.js?v=20261205-145340';
+import * as SN from './game/season.js?v=20261205-145340';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-145340';
+import { createAudio } from './game/audio.js?v=20261205-145340';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -478,15 +478,15 @@ function hud(dt) {
   } else if (racing && player.pass) { mode = 'busy'; sub = `Passing ${player.pass.b.name}…`; }
   else if (target) {
     const room = race.freeLane(player, target) !== null, pct = race.overtakeChance(player, target), g = race.gap(player, target);
-    meter = target.pressure / 100;
+    meter = Math.max(0, target.pressure) / 100;
     if (race.clock - player.lastTry < RETRY_TIME) { mode = 'busy'; sub = 'Get ready…'; }
     else if (room) { mode = 'ready'; odds = `${pct}%`; sub = `vs ${target.name} · ${g > 7 ? 'from range · ' : ''}${target.mistakeT > 0 ? 'THEY SLIPPED!' : race.straightness(player.d) > 0.5 ? 'straight' : 'bend'}`; }
     else {
       mode = 'wait'; label = target.mistakeT > 0 ? 'They slipped!' : 'Pressure';
       const m = race.nextPassingPlace(player.d, player);
-      sub = `${target.mistakeT > 0 ? `${target.name} is off line` : `${target.name} ${Math.round(target.pressure)}% rattled`} · ${m === Infinity ? 'no room' : m < 8 ? 'opening up' : 'room in ' + Math.round(m / 10) * 10 + ' m'}`;
+      sub = `${target.mistakeT > 0 ? `${target.name} is off line` : `${target.name} ${Math.max(0, Math.round(target.pressure))}% rattled`} · ${m === Infinity ? 'no room' : m < 8 ? 'opening up' : 'room in ' + Math.round(m / 10) * 10 + ' m'}`;
     }
-    setText('tag', `${target.name} · ${mode === 'ready' ? pct + '%' : Math.round(target.pressure) + '% rattled'}`);
+    setText('tag', `${target.name} · ${mode === 'ready' ? pct + '%' : Math.max(0, Math.round(target.pressure)) + '% rattled'}`);
   } else if (racing) {
     if (player.pushT > 0) { mode = 'pushing'; label = 'Pushing!'; sub = 'Tires wearing fast'; meter = player.pushT / PUSH_TIME; }
     else if (player.pushCool > 0) { mode = 'idle'; label = 'Push'; sub = `Recharging · ${Math.ceil(player.pushCool)} s`; meter = 1 - player.pushCool / PUSH_COOL; }
@@ -544,6 +544,7 @@ function drawStrip() {
 // Cut-in: a slanted banner with the driver and the move they just pulled, one at a time.
 const cutQueue = [];
 let cutBusy = false;
+const skillSeen = new Map(); // racer+skill → race time of its last cut-in
 function cutin(r, title, sub, cls = null, ms = 1500) {
   if (cutQueue.length > 2) return;
   cutQueue.push({ r, title, sub, cls, ms });
@@ -648,12 +649,16 @@ function handleEvents() {
       } else { stats.combo = 0; if (rng() < 0.5) chatter(e.a); }
     } else if (e.type === 'skill') {
       // your own moves always get a cut-in; a rival's only when it's used on you
-      if (e.a.isPlayer || (e.b && e.b.isPlayer)) {
+      // A move used on someone gets a cut-in at most every 20 s; a passive one (Drift King through a
+      // hairpin) only the first time each race, after that just a small floating label.
+      const key = e.a.name + e.skill, last = skillSeen.get(key), passive = !e.b;
+      if ((e.a.isPlayer || (e.b && e.b.isPlayer)) && (last === undefined || (!passive && race.t - last > 20))) {
+        skillSeen.set(key, race.t);
         const s = SKILLS[e.skill];
         cutin(e.a, s.label, e.b ? (e.a.isPlayer ? `on ${e.b.name}` : 'on you') : s.what);
         if (e.a.isPlayer) slowmo(0.5, 0.5);
         audio.play('skill', { volume: 0.5, rate: e.a.isPlayer ? 1 : 0.8 });
-      }
+      } else if (e.a.isPlayer) popup(e.a, SKILLS[e.skill].label.toUpperCase(), 'cyan');
     } else if (e.type === 'battle' && involvesMe) {
       toast('Side by side!', 'good'); keyMoment(e.a, 1.4, e.b); slowmo(1.1, 0.35); hiMoment(2, e.a, e.b, 'side by side');
       say(`Door to door: ${e.a.name} and ${e.b.name}!`, true);
@@ -878,7 +883,7 @@ async function newRace(route = null) {
   else if (route && route.daily) { setSeed(route.seed + 1); await buildField(); }
   else if (route) await buildField(false, SN.roundRivals(profile.season, route), route.twist === 'reverse');
   else await buildField();
-  moment = null; lastPlace = 0; finalLapShown = false; tireWarned = false; nemesisMoments = 0; stats = freshStats(); stormed = false; driftRun = 0; setFF(false); paused = false;
+  moment = null; lastPlace = 0; finalLapShown = false; tireWarned = false; nemesisMoments = 0; stats = freshStats(); skillSeen.clear(); stormed = false; driftRun = 0; setFF(false); paused = false;
   buildMinimap(); rec.frames = []; rec.moments = []; rec.next = 0;
   race.racers.forEach(placeCar);
   setCam('follow');
