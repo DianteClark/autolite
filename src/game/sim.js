@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (extra nitro charges),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-050723';
-import { CAR_W } from '../lib/models.js?v=20261205-050723';
-import { STEP } from '../lib/courses.js?v=20261205-050723';
+import { rng } from '../lib/rng.js?v=20261205-051751';
+import { CAR_W } from '../lib/models.js?v=20261205-051751';
+import { STEP } from '../lib/courses.js?v=20261205-051751';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -33,7 +33,7 @@ export const ATTACK_RANGE = 14;   // metres: how far back you can launch an over
 const PRESSURE_RANGE = 10;        // metres: sitting this close behind someone puts them under pressure
 const MISTAKE_TIME = 2.5;         // seconds a pressured driver is off line after a mistake
 export const THREAT_TIME = 1.6;   // seconds the player has to block a rival's attack
-export const PUSH_TIME = 4, PUSH_COOL = 9;
+export const PUSH_TIME = 4, PUSH_COOL = 7;
 export const CHARGE_FULL = 100;   // drifting, slipstreaming and passing fill this; full = +1 nitro
 
 // Driver skills. Each is a signature move that triggers in the race and shows a cut-in.
@@ -101,8 +101,8 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   // ---- speeds (m/s) from stats ----
   const weightF = (r) => 1150 / r.weight; // lighter cars accelerate and turn better
   const tireGrip = (r) => r.grip + COMPOUND[r.compound].grip - r.wear / 100 * 3 + DRIVE_GRIP[r.drive] - (wet ? 2 : 0);
-  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15) * (r.nitroT > 0 ? 1.3 : 1) * (r.pushT > 0 ? 1.07 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
-  const cornerGrip = (r) => (8 + tireGrip(r) + stat(r, 'ctl') * 0.5) * Math.sqrt(weightF(r)) * (r.aero ? 1.05 : 1) * (r.pushT > 0 ? 1.05 : 1) * (r.mistakeT > 0 ? 0.8 : 1);
+  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15) * (r.nitroT > 0 ? 1.3 : 1) * (r.pushT > 0 ? 1.12 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
+  const cornerGrip = (r) => (8 + tireGrip(r) + stat(r, 'ctl') * 0.5) * Math.sqrt(weightF(r)) * (r.aero ? 1.05 : 1) * (r.pushT > 0 ? 1.07 : 1) * (r.mistakeT > 0 ? 0.8 : 1);
   // How well this driver and car drift (about 0–12): skill, layout, and light cars slide more.
   const driftAbility = (r) => stat(r, 'dft') + DRIVE_DRIFT[r.drive] + (has(r, 'drift_king') ? 2 : 0) + (weightF(r) - 1) * 4 - (wet ? 1 : 0);
   function targetSpeed(r) {
@@ -299,7 +299,10 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         if (tow && straightness(r.d) > 0.6) {
           vt *= has(r, 'slip_master') ? 1.1 : 1.06; r.towT = 0.3; r.towTime += dt; r.charge += dt * 12;
           if (has(r, 'slip_master') && !r.towNitro && r.towTime > 3) { r.towNitro = true; r.nitro++; skillEvent(r, 'slip_master', tow); }
-        } else r.towT = Math.max(0, r.towT - dt);
+        } else {
+          r.towT = Math.max(0, r.towT - dt);
+          if (race.green && straightness(r.d) > 0.6 && carAhead(r, 30)) vt *= 1.03; // a distant draft: chasers slowly reel cars in
+        }
         // pressure: sitting close behind someone rattles them until they make a mistake
         const prey = carAhead(r, PRESSURE_RANGE);
         if (prey && race.green && !prey.finished && prey.mistakeT <= 0) {

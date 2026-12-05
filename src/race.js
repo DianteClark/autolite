@@ -2,18 +2,18 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-050723';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-050723';
-import { STEP } from './lib/courses.js?v=20261205-050723';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-050723';
-import { IsoView } from './lib/view.js?v=20261205-050723';
-import { createRace, RETRY_TIME, SKILLS, ATTACK_RANGE, THREAT_TIME, PUSH_TIME, PUSH_COOL, CHARGE_FULL } from './game/sim.js?v=20261205-050723';
-import { makeCar, glowTexture } from './game/style.js?v=20261205-050723';
-import { createFx } from './game/fx.js?v=20261205-050723';
-import * as G from './game/profile.js?v=20261205-050723';
-import * as S from './game/saves.js?v=20261205-050723';
-import * as SN from './game/season.js?v=20261205-050723';
-import { createAudio } from './game/audio.js?v=20261205-050723';
+import { setSeed, rng } from './lib/rng.js?v=20261205-051751';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-051751';
+import { STEP } from './lib/courses.js?v=20261205-051751';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-051751';
+import { IsoView } from './lib/view.js?v=20261205-051751';
+import { createRace, RETRY_TIME, SKILLS, ATTACK_RANGE, THREAT_TIME, PUSH_TIME, PUSH_COOL, CHARGE_FULL } from './game/sim.js?v=20261205-051751';
+import { makeCar, glowTexture } from './game/style.js?v=20261205-051751';
+import { createFx } from './game/fx.js?v=20261205-051751';
+import * as G from './game/profile.js?v=20261205-051751';
+import * as S from './game/saves.js?v=20261205-051751';
+import * as SN from './game/season.js?v=20261205-051751';
+import { createAudio } from './game/audio.js?v=20261205-051751';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -59,8 +59,8 @@ const fx = createFx(scene);
 const WEATHER = {
   clear: { sky: 0x9cc9e8, hemi: [0xffffff, 0x5a8a50, 1.6], sun: [0xffffff, 2.0] },
   rain: { sky: 0x7f8c9b, hemi: [0xc8d4e4, 0x4a6a50, 1.15], sun: [0xc8d4ff, 0.8] },
-  night: { sky: 0x101830, hemi: [0x9aa8e0, 0x3a4048, 1.05], sun: [0xa8b8ff, 0.6] },
-  dusk: { sky: 0xf0a070, hemi: [0xffd8b0, 0x6a5040, 1.3], sun: [0xffa860, 1.7] },
+  night: { sky: 0x0d1428, hemi: [0x5a6cc0, 0x141a2a, 0.95], sun: [0x7088ff, 0.38] },
+  dusk: { sky: 0xe08a60, hemi: [0xffb890, 0x503040, 1.05], sun: [0xff8a40, 1.9] },
 };
 function applyWeather(w) {
   const s = WEATHER[w];
@@ -283,11 +283,13 @@ const TIPS = {
 function tip(id) {
   settings.tips = settings.tips || {};
   if (settings.tips[id] || !$('tip').classList.contains('hidden')) return;
+  if (race && (race.clock - (tip.last ?? -99) < 20 || (race.green && race.clock - race.greenAt < 4))) return;
+  tip.last = race ? race.clock : 0;
   settings.tips[id] = 1; S.saveSettings(settings);
   $('tip-t').textContent = TIPS[id][0]; $('tip-s').textContent = TIPS[id][1];
-  setClass('tip', 'hidden', false); clearTimeout(tip.t); tip.t = setTimeout(() => setClass('tip', 'hidden', true), 7000);
+  setClass('tip', 'hidden', false); clearTimeout(tip.t); tip.t = setTimeout(() => setClass('tip', 'hidden', true), 6000);
 }
-$('tip-ok').addEventListener('pointerdown', () => setClass('tip', 'hidden', true));
+$('tip').addEventListener('pointerdown', () => setClass('tip', 'hidden', true));
 // Minimap: the course outline once per course, dots for every car each frame. Turned to match
 // the camera, so "up" on the map is "up" on screen.
 const mm = $('minimap').getContext('2d'); let mmBase = null, mmT = null;
@@ -371,7 +373,7 @@ function hud(dt) {
   drawMinimap();
   // drift popups: when a slide ends, how far it went
   if (Math.abs(player.drift) > 0.12) driftRun += player.v * dt;
-  else if (driftRun > 4) { popup(player, `DRIFT ${Math.round(driftRun)} m`, 'cyan'); driftRun = 0; } else driftRun = 0;
+  else if (driftRun > 10) { popup(player, `DRIFT ${Math.round(driftRun)} m`, 'cyan'); driftRun = 0; } else driftRun = 0;
   // fast-forward switches itself off when something's happening
   if (ff && (race.threat || (target && race.gap(player, target) < 10) || player.finished)) setFF(false);
   // The action button does whatever the moment calls for:
@@ -401,7 +403,7 @@ function hud(dt) {
   } else if (racing) {
     if (player.pushT > 0) { mode = 'pushing'; label = 'Pushing!'; sub = 'Tires wearing fast'; meter = player.pushT / PUSH_TIME; }
     else if (player.pushCool > 0) { mode = 'idle'; label = 'Push'; sub = `Recharging · ${Math.ceil(player.pushCool)} s`; meter = 1 - player.pushCool / PUSH_COOL; }
-    else { mode = 'push'; label = 'Push'; sub = `Clear road · catch ${near(1) === Infinity ? 'the leaders' : 'the car ahead'}`; }
+    else { mode = 'push'; label = 'Push'; const ga = near(1) / Math.max(4, player.v); sub = near(1) === Infinity ? 'Clear road · you lead!' : `${ga.toFixed(1)} s to the car ahead${ga > 2.5 ? ' · or ▶▶ to skip ahead' : ''}`; }
   }
   for (const c of ['off', 'wait', 'threat', 'push', 'pushing']) setClass('overtake', c, false);
   if (mode === 'threat') setClass('overtake', 'threat', true);
@@ -1100,7 +1102,7 @@ function measure() {
   $('toast').style.top = `${appH() - view.bottom - 46}px`;
   $('cutin').style.top = `${view.top + 40}px`;
   $('ticker').style.top = `${view.top + 8}px`; $('minimap').style.top = `${view.top + 8}px`;
-  $('tip').style.top = `${view.top + 110}px`;
+  $('tip').style.top = `${appH() - view.bottom - 104}px`; // just above the buttons it explains
 }
 addEventListener('resize', () => { renderer.setSize(appW(), appH()); measure(); });
 
