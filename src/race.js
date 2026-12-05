@@ -2,12 +2,12 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screen: HUD, buttons, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-004845';
-import { CAR_W, CLASSES, loadCar } from './lib/models.js?v=20261205-004845';
-import { STEP } from './lib/courses.js?v=20261205-004845';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-004845';
-import { IsoView } from './lib/view.js?v=20261205-004845';
-import { createRace, RETRY_TIME } from './game/sim.js?v=20261205-004845';
+import { setSeed, rng } from './lib/rng.js?v=20261205-005549';
+import { CAR_W, CLASSES, loadCar } from './lib/models.js?v=20261205-005549';
+import { STEP } from './lib/courses.js?v=20261205-005549';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-005549';
+import { IsoView } from './lib/view.js?v=20261205-005549';
+import { createRace, RETRY_TIME } from './game/sim.js?v=20261205-005549';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -243,11 +243,15 @@ function handleEvents() {
       const mine = e.a.isPlayer, theirs = e.b.isPlayer;
       if (mine || theirs) {
         const good = mine === e.ok;
-        toast(mine ? (e.ok ? `Passed ${e.b.name}! (${e.chance}%)` : `Blocked by ${e.b.name} (${e.chance}%)`)
-          : (e.ok ? `${e.a.name} got past you` : `You held off ${e.a.name}`), good ? 'good' : 'bad');
+        // a won overtake is announced when it starts; 'passed' below confirms it once the car is by
+        toast(mine ? (e.ok ? `Going past ${e.b.name}… (${e.chance}%)` : `Blocked by ${e.b.name} (${e.chance}%)`)
+          : (e.ok ? `${e.a.name} is coming past` : `You held off ${e.a.name}`), good ? 'good' : 'bad');
         keyMoment(e.a, 2.6);
         if (mine && !e.ok) { shake = 0.35; buzz(60); }
       } else if (Math.abs(race.gap(player, e.a)) < 25) keyMoment(e.a, 2.0);
+    } else if (e.type === 'passed' && (e.a.isPlayer || e.b.isPlayer)) {
+      toast(e.a.isPlayer ? `Passed ${e.b.name}!` : `${e.a.name} got past you`, e.a.isPlayer ? 'good' : 'bad');
+      if (e.a.isPlayer) buzz(25);
     } else if (e.type === 'dnf') {
       if (e.a.isPlayer) { toast('Wrecked!', 'bad'); buzz([80, 40, 80]); setTimeout(endRace, 1500); }
       else toast(`${e.a.name} is out!`, 'bad');

@@ -1,9 +1,9 @@
 // Race simulation: no rendering, no DOM. Cars follow the road's centreline at a distance `d`
 // (metres) on lap `lap`, and sit `lat` metres to the side of it. Everything the player sees is
 // drawn from this state, and tools/sim-test.mjs runs it headless.
-import { rng } from '../lib/rng.js?v=20261205-004845';
-import { CAR_W } from '../lib/models.js?v=20261205-004845';
-import { STEP } from '../lib/courses.js?v=20261205-004845';
+import { rng } from '../lib/rng.js?v=20261205-005549';
+import { CAR_W } from '../lib/models.js?v=20261205-005549';
+import { STEP } from '../lib/courses.js?v=20261205-005549';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -14,7 +14,8 @@ const SIDE = CAR_W * 0.9;         // closer than this sideways and two cars are 
 const FOLLOW_GAP = 3.2;           // metres, centre to centre, where a car starts backing off
 const MIN_GAP = 2.5;              // metres, centre to centre: cars never get closer than this
 export const RETRY_TIME = 1.2;    // seconds between one overtake attempt and the next
-const NITRO_TIME = 2.5, BURST_TIME = 2.2, DEFEND_TIME = 8;
+const NITRO_TIME = 2.5, DEFEND_TIME = 8;
+const PASS_TIME = 6;              // seconds a won overtake has to complete before it is forced
 
 export function createRace({ path, laps, entrants }) {
   const L = path.length, n = path.n;
@@ -37,7 +38,7 @@ export function createRace({ path, laps, entrants }) {
     racers: entrants.map((e) => ({
       ...e, d: 0, lap: -1, lane: 0, lat: 0, target: 0, v: 0,
       damage: 0, fuel: 100, nitro: e.isPlayer ? 2 : 1, nitroT: 0, risk: e.isPlayer ? 1 : 0, riskOn: false,
-      burstT: 0, defensive: new Map(), heldT: 0, lastTry: -10, finished: false, dnf: false, place: 0,
+      pass: null, defensive: new Map(), heldT: 0, lastTry: -10, finished: false, dnf: false, place: 0,
     })),
   };
   // grid: rows of two, 5 m apart, behind the start line
@@ -55,7 +56,7 @@ export function createRace({ path, laps, entrants }) {
       const c = curv[idxAt(r.d + k)];
       if (c > 1e-3) v = Math.min(v, Math.sqrt(cornerGrip(r) / c) + k * 0.6);
     }
-    return v + (r.burstT > 0 ? 2.5 : 0);
+    return v;
   }
 
   // ---- overtaking ----
@@ -75,12 +76,14 @@ export function createRace({ path, laps, entrants }) {
   // The car directly ahead of r in its part of the road, if within `within` metres.
   function carAhead(r, within = FOLLOW_GAP + 1.5) {
     let best = null, bg = within;
-    for (const o of race.racers) if (o !== r && onTrack(o)) {
+    for (const o of race.racers) if (o !== r && onTrack(o) && !passing(r, o)) {
       const g = gap(r, o);
       if (g > 0 && g < bg && Math.abs(o.lat - r.lat) < SIDE) { best = o; bg = g; }
     }
     return best;
   }
+  // True while a is completing a won overtake on b (or b on a): the two ignore each other.
+  const passing = (a, b) => (a.pass && a.pass.b === b) || (b.pass && b.pass.b === a);
   // A lane r could pull into to pass the car ahead, or null if there is no room.
   function freeLane(r) {
     const ahead = carAhead(r, 8);
@@ -99,7 +102,8 @@ export function createRace({ path, laps, entrants }) {
     const chance = overtakeChance(a, b);
     a.riskOn = false; a.lastTry = race.clock;
     const ok = rng() * 100 < chance;
-    if (ok) { a.target = lane; a.burstT = BURST_TIME; }
+    // A won overtake always completes: the passer pulls out and gets by, the other car gives way.
+    if (ok) { a.target = lane; a.pass = { b, until: race.clock + PASS_TIME }; }
     else {
       a.v *= 0.72; a.damage = Math.min(100, a.damage + Math.max(2, 10 - a.arm));
       a.defensive.set(b, race.clock + DEFEND_TIME);
@@ -119,20 +123,30 @@ export function createRace({ path, laps, entrants }) {
         r.v += (Math.min(9, targetSpeed(r)) - r.v) * Math.min(1, dt);
       } else {
         let vt = targetSpeed(r);
+        if (r.pass) { // finishing a won overtake: get past, then the pass is done
+          const b = r.pass.b, g = gap(b, r);
+          if (g > MIN_GAP + 0.5 || !onTrack(b)) { r.pass = null; race.events.push({ type: 'passed', a: r, b }); }
+          else if (race.clock > r.pass.until) { // took too long (e.g. the road closed in): put it ahead
+            const p = prog(b) + MIN_GAP + 0.6; r.lap = Math.floor(p / L); r.d = p - r.lap * L;
+            r.pass = null; race.events.push({ type: 'passed', a: r, b });
+          } else vt = Math.max(vt, b.v + 3.5);
+        }
+        // a car being passed lifts off while the passer is alongside
+        for (const o of race.racers) if (o.pass && o.pass.b === r && Math.abs(gap(r, o)) < 4) vt = Math.min(vt, Math.max(2, o.v - 1.5));
         const ahead = carAhead(r);
         if (ahead) {
           const g = gap(r, ahead);
           if (g < FOLLOW_GAP) vt = Math.min(vt, ahead.v - (FOLLOW_GAP - g) * 2);
           r.heldT += dt;
           // rivals decide for themselves; the player uses the button
-          if (!r.isPlayer && r.heldT > 0.9 + (10 - r.nrv) * 0.08 && race.clock - r.lastTry > RETRY_TIME + 0.4) attemptOvertake(r, ahead);
+          if (!r.isPlayer && !r.pass && r.heldT > 0.9 + (10 - r.nrv) * 0.08 && race.clock - r.lastTry > RETRY_TIME + 0.4) attemptOvertake(r, ahead);
         } else r.heldT = 0;
         if (!r.isPlayer && r.nitro > 0 && isStraight(r.d) && r.place > 3 && rng() < dt * 0.05) useNitro(r);
         const acc = vt > r.v ? 4 + r.eng * 0.35 : -14;
         r.v = Math.max(0, r.v + Math.sign(vt - r.v) * Math.min(Math.abs(vt - r.v), acc > 0 ? acc * dt : -acc * dt));
         r.fuel = Math.max(0, r.fuel - r.v * dt / (laps * L) * (45 + (10 - r.eng) * 2)); // a race uses about half a tank
       }
-      r.nitroT -= dt; r.burstT -= dt;
+      r.nitroT -= dt;
       r.d += r.v * dt;
       if (r.d >= L) { r.d -= L; r.lap++; if (r.lap >= laps && !r.finished) finish(r); }
       // ease toward the target lane; its position shrinks toward the middle as the road narrows
@@ -155,7 +169,7 @@ export function createRace({ path, laps, entrants }) {
       for (let j = k - 1; j >= 0; j--) {
         const o = order[j], g = prog(o) - prog(r);
         if (g >= MIN_GAP) break;
-        if (Math.abs(o.lat - r.lat) < SIDE) {
+        if (Math.abs(o.lat - r.lat) < SIDE && !passing(o, r)) {
           const p = prog(o) - MIN_GAP;
           r.lap = Math.floor(p / L); r.d = p - r.lap * L; r.v = Math.min(r.v, o.v);
           break;
