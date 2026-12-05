@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-032935';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-032935';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath } from './courses.js?v=20261205-032935';
+import { rng } from './rng.js?v=20261205-050723';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-050723';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath } from './courses.js?v=20261205-050723';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -92,7 +92,13 @@ async function buildRoadTrack(style, opts) {
   for (let i = 0; i < path.n; i += 8) { x0 = Math.min(x0, path.px[i]); x1 = Math.max(x1, path.px[i]); z0 = Math.min(z0, path.pz[i]); z1 = Math.max(z1, path.pz[i]); }
   const pad = S === 'island' ? 28 : 18; x0 -= pad; x1 += pad; z0 -= pad; z1 += pad;
   const props = [];
-  const density = Number(opts.scenery);
+  const density = Number(opts.scenery) * Math.max(1, path.length / 450); // longer courses get more
+  // a spot beside the road, `lo`–`hi` metres off its edge, or null if it's water or too close
+  const beside = (lo, hi) => {
+    const i = Math.floor(rng() * path.n), sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + lo + rng() * (hi - lo);
+    const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
+    return nearRoad(x, z, lo * 0.8) || sea(x, z) ? null : { x, z, i, sg, h };
+  };
   // houses beside the road, facing it; a cluster of them forms a small town on one stretch
   const town = Math.floor(rng() * path.n), townLen = 200;
   for (let k = 0, tries = 0; k < density / (S === 'mountain' ? 20 : 10) && tries < 600; tries++) {
@@ -110,11 +116,50 @@ async function buildRoadTrack(style, opts) {
     if (S === 'mountain') return ['tree_pineDefaultA', 'tree_pineDefaultA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 5)];
     return ['tree_default', 'tree_oak', 'tree_pineDefaultA', 'plant_bushLarge', 'rock_largeB'][Math.floor(rng() * 5)];
   };
+  // most of it close to the road, where the camera looks; the rest fills the land around
   for (let k = 0, tries = 0; k < density && tries < density * 8; tries++) {
-    const x = x0 + rng() * (x1 - x0), z = z0 + rng() * (z1 - z0);
-    if (sea(x, z) || nearRoad(x, z, 1.5)) continue;
+    let x, z;
+    if (k % 5 < 3) { const b = beside(2, 16); if (!b) continue; ({ x, z } = b); }
+    else { x = x0 + rng() * (x1 - x0); z = z0 + rng() * (z1 - z0); if (sea(x, z) || nearRoad(x, z, 1.5)) continue; }
     const m = pick(x, z), s = m.startsWith('plant') ? 4 : m.startsWith('rock') ? 2.6 : 3.2;
     props.push(['nature', m, x, z, rng() * 6, s * (0.8 + rng() * 0.5)]); k++;
+  }
+  // ground cover along the verges: flowers, grass, small bushes and rocks, logs and mushrooms
+  const cover = S === 'mountain' ? ['grass_large', 'grass_large', 'rock_smallA', 'log', 'mushroom_redGroup', 'plant_bush', 'flower_purpleA']
+    : ['flower_redA', 'flower_yellowA', 'flower_purpleA', 'grass_large', 'grass_large', 'plant_bush', 'rock_smallA'];
+  for (let k = 0, tries = 0; k < path.length / 2.2 && tries < path.length * 2; tries++) {
+    const b = beside(0.5, 7); if (!b) continue;
+    const m = cover[Math.floor(rng() * cover.length)];
+    props.push(['nature', m, b.x, b.z, rng() * 6, (m === 'log' ? 2.2 : m.startsWith('rock') ? 2.4 : 3.2) * (0.8 + rng() * 0.5)]); k++;
+  }
+  // guardrails on the outside of bends (mountain and coast roads), warning signs before hairpins
+  const bend = (i) => { let dh = path.ph[(i + 12) % path.n] - path.ph[(i - 12 + path.n) % path.n]; return Math.atan2(Math.sin(dh), Math.cos(dh)) / 6; };
+  if (S !== 'lake') {
+    let lastSign = -999;
+    for (let i = 0; i < path.n; i += 8) {
+      const c = bend(i); if (Math.abs(c) < (S === 'mountain' ? 0.035 : 0.05)) continue;
+      const h = path.ph[i], j = (i + 16) % path.n, ox = Math.cos(h), oz = -Math.sin(h);
+      const sg = (path.px[j] - path.px[i]) * ox + (path.pz[j] - path.pz[i]) * oz > 0 ? -1 : 1; // the outside of the bend
+      const off = path.pw[i] / 2 + 0.45, x = path.px[i] + sg * off * ox, z = path.pz[i] + sg * off * oz;
+      if (!sea(x, z)) props.push(['race', 'guardrail-single', x, z, h - Math.PI / 2, 2.1]);
+      if (Math.abs(c) > 0.075 && i - lastSign > 400) { // hairpin ahead: a sign 25 m before it
+        const k = (i - 100 + path.n) % path.n, hk = path.ph[k], o2 = path.pw[k] / 2 + 1.2;
+        const sx = path.px[k] + sg * o2 * Math.cos(hk), sz = path.pz[k] - sg * o2 * Math.sin(hk);
+        if (!nearRoad(sx, sz, 0.8) && !sea(sx, sz)) { props.push(['roads', 'road-sign-warning', sx, sz, hk + Math.PI, 4]); lastSign = i; }
+      }
+    }
+  }
+  // street lamps: every ~28 m, more often through town; their heads light up at night
+  path.lamps = [];
+  for (let i = 0, side = 1; i < path.n; ) {
+    const inTown = ((i - town + path.n) % path.n) < townLen;
+    const h = path.ph[i], sg = (side = -side), off = path.pw[i] / 2 + 0.7;
+    const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
+    if (!sea(x, z) && !nearRoad(x, z, 0.5) && Math.abs(bend(i)) < 0.05) {
+      props.push(['roads', 'light-curved', x, z, Math.atan2(sg * Math.cos(h), -sg * Math.sin(h)), 6]);
+      path.lamps.push({ x: x - sg * 1.15 * Math.cos(h), z: z + sg * 1.15 * Math.sin(h), y: 3.9 });
+    }
+    i += inTown ? 72 : 112;
   }
   // start gantry spanning the road
   props.push(['race', 'gantry-lights', path.px[0], path.pz[0], path.ph[0], Math.max(0.6, (path.pw[0] + 1.2) / 5)]);

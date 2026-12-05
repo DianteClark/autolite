@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-032935';
-import * as S from './saves.js?v=20261205-032935';
+import { SKILLS } from './sim.js?v=20261205-050723';
+import * as S from './saves.js?v=20261205-050723';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -42,7 +42,7 @@ export const PRIZE = [300, 220, 160, 120, 90, 70, 50, 40, 30, 20];
 const freshCar = () => ({ eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
 function fresh(name = 'Driver') {
   return {
-    cash: 400, races: 0, wins: 0, podiums: 0, fame: 0, seasons: 0, titles: 0, season: null,
+    cash: 400, races: 0, wins: 0, podiums: 0, fame: 0, seasons: 0, titles: 0, season: null, medals: [], daily: '', extraPaints: [],
     driver: { name: S.cleanName(name) || 'Driver', rc: 4, ctl: 4, nrv: 4, dft: 3 },
     skills: { owned: [], equipped: [] },
     current: 'hatchback-sports',
@@ -54,6 +54,7 @@ function upgradeSave(p) {
   p.driver = { dft: 3, ...p.driver };
   p.skills = p.skills || { owned: [], equipped: [] };
   p.fame = p.fame || 0; p.seasons = p.seasons || 0; p.titles = p.titles || 0; if (p.season === undefined) p.season = null;
+  p.medals = p.medals || []; p.daily = p.daily || ''; p.extraPaints = p.extraPaints || [];
   for (const id of Object.keys(p.cars)) p.cars[id] = { ...freshCar(), ...p.cars[id] };
   return p;
 }
@@ -138,3 +139,29 @@ export function recordRace(p, place, damage, wrecked, mul = 1) {
 }
 // Rivals get tougher as you race more: their stats are rolled from this range.
 export function rivalRange(p) { const tier = Math.min(4, Math.floor(p.races / 3)); return [3 + Math.floor(tier * 0.75), Math.min(9, 5 + tier)]; } // first races: 3–5
+
+// ---- medals: one-off achievements, each worth a cash reward ----
+// check(x): x = { place, wrecked, stats (the player's race stats), field, fastest, gained, season round info }
+export const MEDALS = {
+  first_win: { label: 'First Blood', what: 'Win a race', cash: 200, check: (x) => x.place === 1 },
+  clean_win: { label: 'Spotless', what: 'Win without any contact', cash: 300, check: (x) => x.place === 1 && !(x.stats.contacts > 0) },
+  from_back: { label: 'Charge from the Back', what: 'Gain 5 places in one race', cash: 250, check: (x) => x.gained >= 5 },
+  five_passes: { label: 'Overtake Machine', what: '5 overtakes in one race', cash: 250, check: (x) => x.stats.passes >= 5 },
+  wall: { label: 'Brick Wall', what: 'Block 3 attacks in one race', cash: 200, check: (x) => x.stats.defends >= 3 },
+  fastest: { label: 'Purple Sector', what: 'Set the fastest lap', cash: 150, check: (x) => x.fastest },
+  drifter: { label: 'Sideways', what: 'Drift 150 m in one race', cash: 150, check: (x) => x.stats.drift >= 150 },
+  combo3: { label: 'Chain Reaction', what: 'A 3-overtake combo', cash: 200, check: (x) => x.combo >= 3 },
+  rattle: { label: 'Mind Games', what: 'Make 2 rivals crack under pressure', cash: 150, check: (x) => x.rattled >= 2 },
+  wet_win: { label: 'Rain Master', what: 'Win in the rain', cash: 250, check: (x) => x.place === 1 && x.weather === 'rain' },
+  night_win: { label: 'Night Owl', what: 'Win at night', cash: 200, check: (x) => x.place === 1 && x.weather === 'night' },
+  champion: { label: 'Champion', what: 'Win a season', cash: 1000, check: (x) => x.champion },
+  daily: { label: 'Daily Grinder', what: 'Finish a daily challenge in the top 3', cash: 150, check: (x) => x.daily && x.place <= 3 },
+  nemesis: { label: 'Giant Killer', what: 'Finish ahead of a nemesis', cash: 200, check: (x) => x.beatNemesis },
+};
+// Award any medals earned; returns the new ones.
+export function awardMedals(p, x) {
+  const got = Object.entries(MEDALS).filter(([id, m]) => !p.medals.includes(id) && m.check(x)).map(([id]) => id);
+  for (const id of got) { p.medals.push(id); p.cash += MEDALS[id].cash; }
+  if (got.length) saveProfile(p);
+  return got;
+}

@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (extra nitro charges),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-032935';
-import { CAR_W } from '../lib/models.js?v=20261205-032935';
-import { STEP } from '../lib/courses.js?v=20261205-032935';
+import { rng } from '../lib/rng.js?v=20261205-050723';
+import { CAR_W } from '../lib/models.js?v=20261205-050723';
+import { STEP } from '../lib/courses.js?v=20261205-050723';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -29,6 +29,12 @@ const HARD_GAP = 2.5;             // metres, centre to centre: closer than this 
 const MERGE_LOOK = 16;            // metres ahead a car checks for the road closing to single file
 export const PACE = 9;            // m/s behind the start line during the rolling start
 const PACE_GAP = 6;               // metres between cars in the rolling-start line
+export const ATTACK_RANGE = 14;   // metres: how far back you can launch an overtake (worse odds from further)
+const PRESSURE_RANGE = 10;        // metres: sitting this close behind someone puts them under pressure
+const MISTAKE_TIME = 2.5;         // seconds a pressured driver is off line after a mistake
+export const THREAT_TIME = 1.6;   // seconds the player has to block a rival's attack
+export const PUSH_TIME = 4, PUSH_COOL = 9;
+export const CHARGE_FULL = 100;   // drifting, slipstreaming and passing fill this; full = +1 nitro
 
 // Driver skills. Each is a signature move that triggers in the race and shows a cut-in.
 export const SKILLS = {
@@ -45,7 +51,7 @@ export const COMPOUND = { soft: { grip: 1.5, wear: 70 }, medium: { grip: 0, wear
 
 export function createRace({ path, laps, entrants, weather = 'clear', qualify = true, reverseGrid = false }) {
   const L = path.length, n = path.n;
-  const wet = weather === 'rain';
+  let wet = weather === 'rain'; // can change mid-race (setWeather)
   // how sharp the road is at each sample: 1 / radius, measured over 4 m, and which way it turns
   const curv = new Float32Array(n), turn = new Int8Array(n);
   for (let i = 0; i < n; i++) {
@@ -82,6 +88,8 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
       nitro: (e.isPlayer ? 2 : 1) + (e.turbo || 0), risk: (e.isPlayer ? 1 : 0) + (e.extraRisk || 0), riskOn: false,
       otBend: e.otBend || 0, otStraight: e.otStraight || 0, wearMul: e.wearMul || 1,
       pass: null, defensive: new Map(), heldT: 0, lastTry: -10, lastSkill: -10, finished: false, dnf: false, place: 0,
+      pressure: 0, mistakeT: 0, pushT: 0, pushCool: 0, charge: 0, nitroCap: e.isPlayer ? 3 + (e.turbo || 0) : 2,
+      stats: { passes: 0, fails: 0, blocks: 0, defends: 0, drift: 0, topV: 0, bestLap: Infinity, lapStart: 0, nitros: 0, mistakes: 0 },
     })),
   };
   function skillEvent(r, skill, other = null) {
@@ -93,8 +101,8 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   // ---- speeds (m/s) from stats ----
   const weightF = (r) => 1150 / r.weight; // lighter cars accelerate and turn better
   const tireGrip = (r) => r.grip + COMPOUND[r.compound].grip - r.wear / 100 * 3 + DRIVE_GRIP[r.drive] - (wet ? 2 : 0);
-  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15) * (r.nitroT > 0 ? 1.3 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
-  const cornerGrip = (r) => (8 + tireGrip(r) + stat(r, 'ctl') * 0.5) * Math.sqrt(weightF(r)) * (r.aero ? 1.05 : 1);
+  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15) * (r.nitroT > 0 ? 1.3 : 1) * (r.pushT > 0 ? 1.07 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
+  const cornerGrip = (r) => (8 + tireGrip(r) + stat(r, 'ctl') * 0.5) * Math.sqrt(weightF(r)) * (r.aero ? 1.05 : 1) * (r.pushT > 0 ? 1.05 : 1) * (r.mistakeT > 0 ? 0.8 : 1);
   // How well this driver and car drift (about 0–12): skill, layout, and light cars slide more.
   const driftAbility = (r) => stat(r, 'dft') + DRIVE_DRIFT[r.drive] + (has(r, 'drift_king') ? 2 : 0) + (weightF(r) - 1) * 4 - (wet ? 1 : 0);
   function targetSpeed(r) {
@@ -127,6 +135,8 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   // defending against you, Risk adds 20 + Nerve, then weather and skills. Clamped to 10–90.
   function overtakeChance(a, b, trigger = false) {
     let p = 50 + 5 * (stat(a, 'rc') - stat(b, 'rc'));
+    const dist = gap(a, b); if (dist > FOLLOW_GAP + 1) p -= (dist - FOLLOW_GAP - 1) * 2; // attacking from further back
+    p += b.pressure * 0.1 + (b.mistakeT > 0 ? 20 : 0); // a rattled driver leaves the door open
     const f = straightness(a.d); // straights favour the engine, bends favour tires and control
     p += f * 3 * (stat(a, 'eng') - stat(b, 'eng')) + (1 - f) * 3 * ((tireGrip(a) - tireGrip(b)) + (stat(a, 'ctl') - stat(b, 'ctl')));
     const traffic = race.racers.filter((c) => c !== a && c !== b && onTrack(c) && Math.abs(gap(a, c)) < 6).length;
@@ -140,6 +150,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     if (has(a, 'late_brake') && f < 0.5) { p += 12; if (trigger) skillEvent(a, 'late_brake', b); }
     if (has(a, 'inside_line') && f < 0.5) { p += 5; if (trigger && roomAhead(a.d, ROOM_AHEAD) < SIDE / 2 + 0.02) skillEvent(a, 'inside_line', b); }
     if (has(b, 'wall')) { p -= 12; if (trigger) skillEvent(b, 'wall', a); }
+    if (b.defendOn) p -= 25 + stat(b, 'nrv'); // the player blocked
     return Math.max(10, Math.min(90, Math.round(p)));
   }
   // The car directly ahead of r in its part of the road, if within `within` metres.
@@ -147,22 +158,28 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     let best = null, bg = within;
     for (const o of race.racers) if (o !== r && onTrack(o) && !passing(r, o)) {
       const g = gap(r, o);
-      if (g > 0 && g < bg && (Math.abs(o.lat - r.lat) < SIDE || singleFile(r, g))) { best = o; bg = g; }
+      if (g > 0 && g < bg && (Math.abs(o.lat - r.lat) < SIDE || willMeet(r, o, g))) { best = o; bg = g; }
     }
     return best;
   }
   // Will the road between r and a car g metres ahead (and a little beyond) be too narrow for two?
   // Then the car behind must drop in behind now, not when the road has already closed.
   // Look far enough ahead to drop back in time at this speed.
-  const singleFile = (r, g) => roomAhead(r.d, Math.max(MERGE_LOOK, g + 8, r.v * 1.4 + 6)) * 2 < SIDE * 1.1;
+  // Where both cars' lanes put them as the road narrows ahead: if they would come within SIDE
+  // of each other sideways, the car behind treats the other as ahead of it now.
+  function willMeet(r, o, g) {
+    const len = Math.max(MERGE_LOOK, g + 8, r.v * 1.4 + 6);
+    for (let k = 0; k <= len; k += 3) if (Math.abs(laneLat(r.lane, r.d + k) - laneLat(o.lane, r.d + k)) < SIDE * 1.05) return true;
+    return false;
+  }
   // True while a is completing a won overtake on b (or b on a): the two ignore each other.
   const passing = (a, b) => (a.pass && a.pass.b === b) || (b.pass && b.pass.b === a);
   // The lane (-1 edge, 0 middle, 1 other edge) r could take to pass the car ahead, or null if
   // there is no room. The car being passed moves over to give room, so two cars fit once the road
   // is about two cars wide (three once it is about three). The room has to last for the next
   // ROOM_AHEAD metres so the pass can finish. Inside Line drivers squeeze through tighter gaps.
-  function freeLane(r) {
-    const ahead = carAhead(r, 8), sep = sepNeeded(r);
+  function freeLane(r, ahead = carAhead(r, 8)) {
+    const sep = sepNeeded(r);
     const room = Math.min(LANE_MAX, roomAhead(r.d, ROOM_AHEAD));
     if (room < sep / 2 + 0.02) return null;
     const order = (ahead && ahead.lat > 0) || (!ahead && r.lat < 0) ? [-1, 0, 1] : [1, 0, -1]; // away from the car ahead first
@@ -172,18 +189,28 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         const yieldLat = lane === 0 ? (ahead.lat >= 0 ? room : -room) : -lane * room;
         if (Math.abs(lat - yieldLat) < sep) continue;
       }
-      if (!race.racers.some((o) => o !== r && o !== ahead && onTrack(o) && Math.abs(o.lat - lat) < SIDE && gap(r, o) > -2.5 && gap(r, o) < 4)) return lane;
+      if (!race.racers.some((o) => o !== r && o !== ahead && onTrack(o) && Math.abs(o.lat - lat) < SIDE && gap(r, o) > -2.5 && gap(r, o) < Math.max(4, gap(r, ahead || r) + 2))) return lane;
     }
     return null;
   }
   // Returns 'blocked' (no room, nothing happens), 'ok' or 'fail'.
-  function attemptOvertake(a, b) {
+  // The car r can attack: the one ahead in its part of the road, up to ATTACK_RANGE away.
+  const attackTarget = (r) => carAhead(r, ATTACK_RANGE);
+  function attemptOvertake(a, b, resolveNow = false) {
     if (a.pass) return 'blocked'; // already going past someone
     // one move on a car at a time: a second pass would make it give way into the first passer
     if (b.pass || race.racers.some((o) => o.pass && o.pass.b === b)) return 'blocked';
-    const lane = freeLane(a);
+    const lane = freeLane(a, b);
     if (lane === null) return 'blocked';
     if (!race.green) return 'blocked'; // no passing on the rolling start
+    // A rival going for the player: a short warning first, so the player can block.
+    if (b.isPlayer && !a.isPlayer && !resolveNow) {
+      if (race.threat) return 'blocked';
+      race.threat = { a, b, until: race.clock + THREAT_TIME, chance: overtakeChance(a, b) };
+      a.lastTry = race.clock;
+      race.events.push({ type: 'threat', a, b, chance: race.threat.chance });
+      return 'pending';
+    }
     const chance = overtakeChance(a, b, true), riskWasOn = a.riskOn;
     a.riskOn = false; a.lastTry = race.clock;
     const ok = rng() * 100 < chance;
@@ -203,23 +230,36 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
       }
       a.defensive.set(b, race.clock + DEFEND_TIME);
     }
-    race.events.push({ type: 'overtake', a, b, ok, chance, contact });
+    if (ok) { a.stats.passes++; a.charge += 25; } else a.stats.fails++;
+    if (!ok && b.defendOn) b.stats.defends++;
+    if (contact) { a.stats.contacts = (a.stats.contacts || 0) + 1; b.stats.contacts = (b.stats.contacts || 0) + 1; }
+    race.events.push({ type: 'overtake', a, b, ok, chance, contact, blocked: !!b.defendOn });
     return ok ? 'ok' : 'fail';
+  }
+  // The player answers a threat: block (once per attack).
+  function defend(r) {
+    const t = race.threat; if (!t || t.b !== r || r.defendOn) return false;
+    r.defendOn = true; r.stats.blocks++; return true;
+  }
+  // Push: on a clear road, drive harder for a few seconds (tires pay for it).
+  function usePush(r) {
+    if (!race.green || r.pushCool > 0 || !onTrack(r)) return false;
+    r.pushT = PUSH_TIME; r.pushCool = PUSH_COOL; return true;
   }
   // Nitro: a speed boost. From close behind someone it becomes an overtake attempt with a bonus;
   // if there is no room to pass it is kept for later ('boxed').
   function useNitro(r) {
     if (r.nitro <= 0 || !onTrack(r)) return 'none';
     if (!race.green) return 'blocked';
-    const ahead = carAhead(r, 7);
+    const ahead = carAhead(r, 9);
     if (ahead && race.clock - r.lastTry >= RETRY_TIME) {
-      if (freeLane(r) === null) return 'boxed';
-      r.nitro--; r.nitroT = NITRO_TIME; r.nitroPass = true;
+      if (freeLane(r, ahead) === null) return 'boxed';
+      r.nitro--; r.nitroT = NITRO_TIME; r.nitroPass = true; r.stats.nitros++;
       const res = attemptOvertake(r, ahead); r.nitroPass = false;
       race.events.push({ type: 'nitro', a: r });
       return res;
     }
-    r.nitro--; r.nitroT = NITRO_TIME; race.events.push({ type: 'nitro', a: r });
+    r.nitro--; r.nitroT = NITRO_TIME; r.stats.nitros++; race.events.push({ type: 'nitro', a: r });
     return 'boost';
   }
   function useRisk(r) { if (!race.green || r.risk <= 0 || r.riskOn || !onTrack(r)) return false; r.risk--; r.riskOn = true; return true; }
@@ -228,6 +268,16 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   const battles = new Map(); // pair key -> seconds side by side (negative while cooling down)
   function step(dt) {
     race.clock += dt;
+    // a rival's attack on the player resolves when the warning runs out
+    const t = race.threat;
+    if (t && (race.clock >= t.until || !onTrack(t.a) || !onTrack(t.b))) {
+      race.threat = null; race.threatEndedAt = race.clock;
+      if (onTrack(t.a) && onTrack(t.b) && gap(t.a, t.b) > -1 && gap(t.a, t.b) < ATTACK_RANGE) {
+        const res = attemptOvertake(t.a, t.b, true);
+        if (res === 'blocked') race.events.push({ type: 'overtake', a: t.a, b: t.b, ok: false, chance: t.chance, contact: false, blocked: true, fizzled: true });
+      }
+      t.b.defendOn = false;
+    }
     for (const r of race.racers) {
       r.prevV = r.v;
       if (r.dnf) { r.v = Math.max(0, r.v - 10 * dt); r.d += r.v * dt; r.drift *= 0.9; continue; }
@@ -247,9 +297,16 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         // slipstream: tucked in behind someone on a straight, you're a little faster
         const tow = carAhead(r, 9);
         if (tow && straightness(r.d) > 0.6) {
-          vt *= has(r, 'slip_master') ? 1.1 : 1.06; r.towT = 0.3; r.towTime += dt;
+          vt *= has(r, 'slip_master') ? 1.1 : 1.06; r.towT = 0.3; r.towTime += dt; r.charge += dt * 12;
           if (has(r, 'slip_master') && !r.towNitro && r.towTime > 3) { r.towNitro = true; r.nitro++; skillEvent(r, 'slip_master', tow); }
         } else r.towT = Math.max(0, r.towT - dt);
+        // pressure: sitting close behind someone rattles them until they make a mistake
+        const prey = carAhead(r, PRESSURE_RANGE);
+        if (prey && race.green && !prey.finished && prey.mistakeT <= 0) {
+          prey.pressure += dt * Math.max(7, 17 + 2 * (stat(r, 'rc') - stat(prey, 'nrv')) + (r.isPlayer ? 3 : 0));
+          prey.pressedT = 0.3;
+          if (prey.pressure >= 100) { prey.pressure = 0; prey.mistakeT = MISTAKE_TIME; prey.stats.mistakes++; race.events.push({ type: 'mistake', a: prey, b: r }); }
+        }
         const ahead = carAhead(r);
         if (ahead) {
           const g = gap(r, ahead);
@@ -273,16 +330,36 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         r.drift += (want - r.drift) * Math.min(1, dt * 5);
         if (Math.abs(r.drift) < 0.01) r.drift = 0;
         // tires wear with distance, faster when sliding
-        if (race.green) r.wear = Math.min(100, r.wear + r.v * dt / (laps * L) * COMPOUND[r.compound].wear * r.wearMul * (1 + Math.abs(r.drift) * 1.5));
+        if (race.green) r.wear = Math.min(100, r.wear + r.v * dt / (laps * L) * COMPOUND[r.compound].wear * r.wearMul * (r.pushT > 0 ? 3 : 1) * (1 + Math.abs(r.drift) * 1.5));
+        if (race.green && r.drift) { r.charge += Math.abs(r.drift) * dt * 70; r.stats.drift += r.v * dt * Math.min(1, Math.abs(r.drift) * 3); }
+        if (r.mistakeT > 0) vt = Math.min(vt, r.v); // off line: no gaining speed
+        if (!(r.pressedT > 0)) r.pressure = Math.max(0, r.pressure - dt * 6);
+        r.pressedT = (r.pressedT || 0) - dt;
+        // nitro refills: drifting, slipstreaming and passing fill the charge meter
+        if (r.charge >= CHARGE_FULL) { r.charge = r.nitro < r.nitroCap ? 0 : CHARGE_FULL; if (r.nitro < r.nitroCap) { r.nitro++; race.events.push({ type: 'charge', a: r }); } }
+        r.stats.topV = Math.max(r.stats.topV, r.v);
       }
       r.braking = r.v < r.prevV - 2 * dt;
-      r.nitroT -= dt; r.zoneT = Math.max(0, r.zoneT - dt);
+      r.nitroT -= dt; r.zoneT = Math.max(0, r.zoneT - dt); r.mistakeT = Math.max(0, r.mistakeT - dt);
+      r.pushT = Math.max(0, r.pushT - dt); r.pushCool = Math.max(0, r.pushCool - dt);
       r.d += r.v * dt;
-      if (r.d >= L) { r.d -= L; r.lap++; if (r.lap >= laps && !r.finished) finish(r); }
+      if (r.d >= L) {
+        r.d -= L; r.lap++;
+        if (r.lap >= 1 && race.green) { // a full lap: is it the fastest of the race?
+          const lt = race.clock - r.stats.lapStart; r.stats.bestLap = Math.min(r.stats.bestLap, lt);
+          if (lt < (race.fastest ? race.fastest.time : Infinity)) { race.fastest = { racer: r, time: lt }; race.events.push({ type: 'fastest', a: r, time: lt }); }
+        }
+        r.stats.lapStart = race.clock;
+        if (r.lap >= laps && !r.finished) finish(r);
+      }
       // ease toward the target lane; its position shrinks toward the middle as the road narrows
       r.lane += Math.sign(r.target - r.lane) * Math.min(Math.abs(r.target - r.lane), 2.0 * dt);
       const wantLat = laneLat(r.lane, r.d);
-      r.lat += Math.sign(wantLat - r.lat) * Math.min(Math.abs(wantLat - r.lat), 3 * dt);
+      const nl = r.lat + Math.sign(wantLat - r.lat) * Math.min(Math.abs(wantLat - r.lat), 3 * dt);
+      // never slide sideways into a car that's alongside (unless the road itself is closing in)
+      const squeezed = Math.abs(wantLat) < Math.abs(r.lat) - 1e-3 && Math.abs(laneLat(Math.sign(r.lane) || 0, r.d)) < Math.abs(r.lat);
+      if (squeezed || !race.racers.some((o) => o !== r && onTrack(o) && !passing(r, o) && Math.abs(gap(r, o)) < MIN_GAP
+        && Math.abs(nl - o.lat) < SIDE && Math.abs(nl - o.lat) < Math.abs(r.lat - o.lat))) r.lat = nl;
       if (r.damage >= 100 && !r.finished) { r.dnf = true; race.events.push({ type: 'dnf', a: r }); }
     }
     separate(dt);
@@ -360,6 +437,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     r.lane = r.target = 0; r.lat = 0; r.v = PACE;
   });
   updatePlaces();
-  Object.assign(race, { nextPassingPlace, straightness, step, standings, overtakeChance, carAhead, freeLane, attemptOvertake, useNitro, useRisk, idxAt, isStraight, laneLat, gap, prog });
+  const setWeather = (w) => { race.weather = w; wet = w === 'rain'; };
+  Object.assign(race, { setWeather, nextPassingPlace, straightness, step, standings, overtakeChance, carAhead, attackTarget, freeLane, attemptOvertake, useNitro, useRisk, defend, usePush, idxAt, isStraight, laneLat, gap, prog });
   return race;
 }

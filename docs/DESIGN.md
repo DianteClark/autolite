@@ -18,6 +18,30 @@ running behind every menu.
   taps, buying, passes, failed passes, nitro, skills, wrecks and the finish; an engine note
   that follows your speed. On iPhone, the silent switch mutes it.
 
+**Race actions.** One big action button changes with the moment:
+- **Overtake** (yellow) from up to 14 m back; odds drop 2% per metre beyond close range.
+- **Pressure** (grey) when there's no room: sitting within 10 m fills the rival's *rattled*
+  meter (faster with your Racecraft against their Nerve). Full = a mistake: they run wide for
+  2.5 s and odds against them jump +20%. Pressure also adds up to +10% on its own.
+- **Block** (red, pulsing, 1.6 s timer) when a rival attacks you: tap to shut the door
+  (−25% minus your Nerve on their odds). Blocks and defends are counted for medals and contracts.
+- **Push** (cyan) on a clear road: +7% top speed and +5% grip for 4 s, triple tire wear,
+  9 s recharge.
+- **Nitro refills**: drifting, slipstreaming and passing fill the cyan line under Nitro;
+  full = +1 nitro (up to 3 plus turbo).
+
+**Race extras.** Minimap, commentary ticker (two callers), rival chatter in character
+(Aggressive, Defensive, Clean, Showboat, Ace), comic pop-ups (PASS, combos, RATTLED, DENIED,
+DRIFT 12 m, +1 NITRO, FASTEST LAP), pass combos worth cash, fastest-lap bonus, photo-finish
+slow motion, FINAL LAP banner, pause menu, fast-forward (switches itself off when action
+comes), first-time tips, sunset weather, street lamps that light up at night and dusk,
+guardrails on the outside of bends, hairpin warning signs, denser roadside scenery,
+post-race stats (overtakes, blocks, combo, best lap, top speed, drift). Speeds are shown
+scaled to real-car figures, in km/h or mph.
+
+**Medals** (14 one-off achievements with cash rewards) and a **daily challenge** (the same
+course, twist and rivals for everyone each day, paid once per day for the top 3).
+
 **Seasons (the roguelite run).** From the garage, *Start a season*: five rounds against the
 same nine rivals, led by a **nemesis** (a named ace with a title, a signature skill, a magenta
 cut-in and lines when they pass you or you pass them). Before each round you pick one of two
@@ -33,7 +57,11 @@ skill for the season). Rivals sharpen a little every round. Cash, cars and upgra
 stay with you (the meta progression); boons end with the season. Seasons earn **Fame**
 (rounds survived, wins, finishing, the title) and Fame sets your **rank**: Rookie, Challenger,
 Contender, Ace, Legend; each rank is one boon reroll per season. Quick races (no season)
-are still in the garage. A *FINAL LAP* banner marks the last lap.
+are still in the garage. Between rounds: a **pit shop** (two boons for cash), and often an
+**event** with choices: sponsor contracts (podium, 3 overtakes, clean race, beat the nemesis,
+block 2 attacks), a back-alley tuner, a rival's bet, an old mechanic, a midnight practice run,
+paddock rumours. Beat the nemesis in a round to unlock their paint. Storm Front starts dry and
+the rain arrives on the final lap. A *FINAL LAP* banner marks the last lap.
 
 **Qualifying and the rolling start** (as in MF Ghost). Before each race every car runs one
 flying lap alone on the same speed model as the race, with a little driver inconsistency

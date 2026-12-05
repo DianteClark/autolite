@@ -1,6 +1,6 @@
 // Headless race check: generates courses, runs full races with the real simulation, and fails
 // if cars overlap, get stuck, or never finish. Run: node --import ./tools/three-loader.mjs tools/sim-test.mjs
-import { setSeed } from '../src/lib/rng.js';
+import { setSeed, rng } from '../src/lib/rng.js';
 import { CAR_W } from '../src/lib/models.js';
 import { buildCourse, generateLayout, buildPath } from '../src/lib/courses.js';
 import { createRace, SKILLS } from '../src/game/sim.js';
@@ -20,12 +20,18 @@ for (const type of ['mountain', 'lake', 'island', 'seaside', 'circuit']) {
       drive: ['rwd', 'fwd', 'awd'][k % 3], weight: 950 + 50 * k, aero: k % 2, compound: ['soft', 'medium', 'hard'][(k + seed) % 3],
       skills: [skillIds[k % skillIds.length]],
     }));
+    entrants[6].isPlayer = true; // a stand-in player who presses buttons now and then
     const race = createRace({ path, laps: 2, entrants, weather: seed === 2 ? 'rain' : 'clear' });
     const seenEvents = new Set();
     let t = 0, overlaps = 0, overtakes = 0, passes = 0, completed = 0, contacts = 0, snaps = 0, greenAt = -1;
     const lastProg = new Map(race.racers.map((r) => [r, race.prog(r)]));
     while (t < 600 && race.finishOrder.length + race.racers.filter((r) => r.dnf).length < 10) {
       race.step(1 / 30); t += 1 / 30;
+      const me = race.racers.find((r) => r.isPlayer);
+      if (race.threat && race.threat.b === me && rng() < 0.05) race.defend(me);
+      const tgt = race.attackTarget(me);
+      if (tgt && rng() < 0.01 && t - (me.lastTry || 0) > 1.2) race.attemptOvertake(me, tgt);
+      if (!tgt && rng() < 0.005) race.usePush(me);
       for (const e of race.events) { seenEvents.add(e.type === 'skill' ? 'skill:' + e.skill : e.type); if (e.type === 'overtake') { overtakes++; if (e.ok) passes++; if (e.contact) contacts++; } if (e.type === 'green') greenAt = t; if (e.type === 'passed' && (race.gap(e.b, e.a) > 0 || e.b.finished || e.b.dnf)) completed++; }
       race.events.length = 0;
       // a car that jumps (backwards, or forwards faster than it drives) would glitch on screen

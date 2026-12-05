@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-032935';
-import { SKILLS } from './sim.js?v=20261205-032935';
+import { rng } from '../lib/rng.js?v=20261205-050723';
+import { SKILLS } from './sim.js?v=20261205-050723';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -55,8 +55,9 @@ export const TWISTS = {
   reverse: { label: 'Reverse Grid', what: 'Fastest qualifiers start at the back.' },
   sprint: { label: 'Sprint', what: 'Short course, three laps. Elbows out.' },
   endurance: { label: 'Endurance', what: 'One long lap. Tires and nerve matter.' },
-  storm: { label: 'Storm', what: 'Rain. Less grip, more mistakes. Double points.' },
-  midnight: { label: 'Midnight Run', what: 'Night race under the lights. +50% prize.' },
+  storm: { label: 'Storm Front', what: 'Starts dry; the rain comes on the final lap. Double points.' },
+  midnight: { label: 'Midnight Run', what: 'Night race under the street lamps. +50% prize.' },
+  sunset: { label: 'Golden Hour', what: 'Racing into the sunset. +25% prize.' },
 };
 const COURSES = ['mountain', 'lake', 'island', 'seaside', 'circuit'];
 const pick = (a) => a[Math.floor(rng() * a.length)];
@@ -77,16 +78,17 @@ export function newSeason(p, range) {
       style: { paint: rng() < 0.5 ? pick(PAINTS) : 'stock', carbonHood: rng() < 0.2, carbonRoof: rng() < 0.12, spoiler: false, glow: null }, ...extra,
     };
   };
-  const roster = names.map((n) => mk(n, 0));
-  const nemesis = mk(nem.name, 1.5, { nemesis: true, title: nem.title, line: nem.line, skills: [nem.skill], model: ['car', 'race-future'], drive: 'awd', weight: 1000 });
+  const roster = names.map((n) => mk(n, 0, { persona: pick(Object.keys(PERSONAS)) }));
+  const nemesis = mk(nem.name, 1.5, { persona: 'ace', nemesis: true, title: nem.title, line: nem.line, skills: [nem.skill], model: ['car', 'race-future'], drive: 'awd', weight: 1000 });
   nemesis.style = { paint: nem.paint, carbonHood: true, carbonRoof: true, spoiler: true, glow: '#ec4899' }; nemesis.aero = 1;
   roster.push(nemesis);
   for (const r of roster) if (r.aero) r.style.spoiler = true;
   const s = {
     round: 0, rounds: ROUNDS, roster, points: Object.fromEntries([...roster.map((r) => [r.name, 0]), [p.driver.name, 0]]),
     perks: {}, rerolls: rankOf(p.fame), results: [], prizeMul: 1, over: false, champion: false, offers: [], draft: null, borrowed: null,
+    shop: [], contract: null, event: null, challenge: null,
   };
-  s.offers = routeOffers(s);
+  s.offers = routeOffers(s); s.shop = shopOffers(s);
   return s;
 }
 
@@ -97,7 +99,7 @@ export function routeOffers(s) {
   return [0, 1].map((k) => {
     const twist = final && k === 0 ? 'grudge' : rng() < 0.25 ? 'none' : twists[k];
     const size = twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm';
-    const weather = twist === 'storm' ? 'rain' : twist === 'midnight' ? 'night' : rng() < 0.15 ? 'night' : 'clear';
+    const weather = twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : twist === 'storm' ? 'clear' : rng() < 0.12 ? 'night' : rng() < 0.15 ? 'dusk' : rng() < 0.12 ? 'rain' : 'clear';
     return { course: courses[k], size, weather, twist };
   });
 }
@@ -126,24 +128,36 @@ export function applyPerks(e, s) {
   if (s.borrowed && !e.skills.includes(s.borrowed)) e.skills = [...e.skills, s.borrowed];
   return e;
 }
-export const prizeMultiplier = (s, offer) => (1 + 0.4 * (s.perks.crowd || 0)) * (offer.twist === 'double' ? 2 : offer.twist === 'midnight' ? 1.5 : 1);
+export const prizeMultiplier = (s, offer) => (1 + 0.4 * (s.perks.crowd || 0)) * (offer.twist === 'double' ? 2 : offer.twist === 'midnight' ? 1.5 : offer.twist === 'sunset' ? 1.25 : 1);
 
 // After a round. `order` is everyone's names in finishing order (wrecked last). Returns a
 // summary: points scored, championship position, whether you made the cut.
-export function recordRound(s, offer, order, playerName, wrecked) {
+export function recordRound(s, offer, order, playerName, wrecked, stats = {}) {
   const mul = offer.twist === 'storm' ? 2 : 1;
   order.forEach((name, k) => { s.points[name] = (s.points[name] || 0) + (POINTS[k] || 0) * mul; });
   const place = order.indexOf(playerName) + 1, cut = CUT[s.round];
   const nemesis = s.roster.find((r) => r.nemesis), beatNemesis = !wrecked && place < order.indexOf(nemesis.name) + 1;
   const made = !wrecked && place <= cut;
   s.results.push({ course: offer.course, twist: offer.twist, place, wrecked });
+  // sponsor contract and rival challenge from the last event
+  let contractCash = 0, contractNote = '';
+  if (s.contract) {
+    const c = s.contract, met = !wrecked && CONTRACTS[c.kind].met({ place, stats, beatNemesis });
+    contractCash = met ? c.reward : -(c.penalty || 0); contractNote = `${CONTRACTS[c.kind].label}: ${met ? `+$${c.reward}` : c.penalty ? `-$${c.penalty}` : 'missed'}`;
+    s.contract = null;
+  }
+  if (s.challenge) {
+    const won = !wrecked && place < order.indexOf(s.challenge.name) + 1;
+    contractCash += won ? s.challenge.stake : -s.challenge.stake; contractNote += `${contractNote ? ' · ' : ''}Challenge vs ${s.challenge.name}: ${won ? '+' : '-'}$${s.challenge.stake}`;
+    s.challenge = null;
+  }
   const final = s.round === s.rounds - 1;
   s.round++;
   if (!made || final) {
     s.over = true;
     s.champion = final && made && standings(s)[0].name === playerName;
-  } else { s.offers = routeOffers(s); s.draft = draftPerks(s); }
-  return { place, cut, made, final, points: (POINTS[place - 1] || 0) * mul * (wrecked ? 0 : 1), beatNemesis, grudgeBonus: offer.twist === 'grudge' && beatNemesis ? 250 : 0 };
+  } else { s.offers = routeOffers(s); s.draft = draftPerks(s); s.shop = shopOffers(s); s.event = rng() < 0.7 ? rollEvent(s) : null; }
+  return { contractCash, contractNote, place, cut, made, final, points: (POINTS[place - 1] || 0) * mul * (wrecked ? 0 : 1), beatNemesis, grudgeBonus: offer.twist === 'grudge' && beatNemesis ? 250 : 0 };
 }
 export function standings(s) {
   return Object.entries(s.points).map(([name, pts]) => ({ name, pts })).sort((a, b) => b.pts - a.pts);
@@ -174,4 +188,89 @@ export function seasonRewards(s, playerName) {
   const fame = survived * 2 + wins * 3 + (finished ? 4 : 0) + (s.champion ? 10 : 0);
   const cash = (finished ? [1200, 800, 600, 400, 300][pos - 1] || 200 : 0) + survived * 50;
   return { pos, fame, cash, finished, champion: s.champion, wins, survived };
+}
+
+// ---- rival personalities ----
+export const PERSONAS = {
+  aggressive: { label: 'Aggressive', lines: ['"Move!"', '"Out of my way!"', '"Too slow, rookie!"'] },
+  defensive: { label: 'Defensive', lines: ['"Not today."', '"You\'re not getting by."', '"Nice try."'] },
+  clean: { label: 'Clean', lines: ['"Good line."', '"Respect."', '"Fair fight."'] },
+  showboat: { label: 'Showboat', lines: ['"Watch this!"', '"For the cameras!"', '"Style points!"'] },
+  ace: { label: 'Ace', lines: ['"Hmph."', '"Is that all?"', '"Interesting."'] },
+};
+// How a personality tunes a driver for one race (applied to a copy of the entrant).
+export function applyPersona(e) {
+  if (e.persona === 'aggressive') e.nrv = Math.min(10, e.nrv + 2), e.ctl = Math.max(1, e.ctl - 1);
+  if (e.persona === 'defensive') e.rc = Math.min(10, e.rc + 1);
+  if (e.persona === 'clean') e.ctl = Math.min(10, e.ctl + 2), e.nrv = Math.max(1, e.nrv - 1);
+  if (e.persona === 'showboat') e.dft = Math.min(10, e.dft + 2);
+  return e;
+}
+export const randomPersona = () => pick(['aggressive', 'defensive', 'clean', 'showboat']);
+
+// ---- in-season pit shop: boons for cash ----
+export function shopOffers(s) {
+  const open = Object.keys(PERKS).filter((id) => (s.perks[id] || 0) < PERKS[id].max && id !== 'borrowed');
+  return shuffle(open).slice(0, 2).map((id) => ({ id, price: 160 + 60 * (s.perks[id] || 0) + Math.floor(rng() * 4) * 20 }));
+}
+export function buyShop(s, k, p, car) {
+  const o = s.shop[k]; if (!o || p.cash < o.price) return false;
+  p.cash -= o.price; takePerk(s, o.id, p, car); s.shop.splice(k, 1); return true;
+}
+
+// ---- between-round events ----
+export const CONTRACTS = {
+  podium: { label: 'Podium contract', what: 'Finish in the top 3', met: (x) => x.place <= 3 },
+  passes: { label: 'Overtake contract', what: 'Make 3 overtakes', met: (x) => (x.stats.passes || 0) >= 3 },
+  clean: { label: 'Clean-race contract', what: 'No contact all race', met: (x) => (x.stats.contacts || 0) === 0 },
+  nemesis: { label: 'Rivalry contract', what: 'Finish ahead of the nemesis', met: (x) => x.beatNemesis },
+  defend: { label: 'Defence contract', what: 'Block 2 attacks', met: (x) => (x.stats.defends || 0) >= 2 },
+};
+// Each event: a title, a story line, and 2–3 choices. A choice's `apply` changes the season
+// and/or the profile and returns a short result line.
+export function rollEvent(s) {
+  const rival = pick(s.roster.filter((r) => !r.nemesis));
+  const kinds = ['sponsor', 'tuner', 'challenge', 'mechanic', 'nightdrive', 'rumor'];
+  const kind = pick(kinds), c1 = pick(Object.keys(CONTRACTS)), c2 = pick(Object.keys(CONTRACTS).filter((k) => k !== c1));
+  return { kind, rival: rival.name, c1, c2, r1: 250 + Math.floor(rng() * 6) * 50, r2: 450 + Math.floor(rng() * 6) * 50 };
+}
+export function describeEvent(ev) {
+  const C = CONTRACTS;
+  switch (ev.kind) {
+    case 'sponsor': return { title: 'A sponsor calls', text: 'A tyre company wants your car on their posters. They have two deals on the table.', choices: [
+      { label: `${C[ev.c1].label}`, sub: `${C[ev.c1].what} next round: +$${ev.r1}` },
+      { label: `${C[ev.c2].label} (high stakes)`, sub: `${C[ev.c2].what}: +$${ev.r2}, or pay $150 if you miss` },
+      { label: 'No thanks', sub: 'Race for yourself' }] };
+    case 'tuner': return { title: 'Back-alley tuner', text: 'A quiet garage under the expressway. "I can get more out of that engine. Cash only."', choices: [
+      { label: 'Engine +1 for the season', sub: '$220' }, { label: 'Tires +1 for the season', sub: '$200' }, { label: 'Walk away', sub: 'Keep your cash' }] };
+    case 'challenge': return { title: `${ev.rival} throws down`, text: `${ev.rival} corners you in the pits: "Next round. You and me. Loser pays."`, choices: [
+      { label: 'Accept: $200 on it', sub: `Finish ahead of ${ev.rival} next round` }, { label: 'Accept: $400 on it', sub: 'Double or nothing' }, { label: 'Ignore them', sub: 'No bet' }] };
+    case 'mechanic': return { title: 'Old mechanic', text: 'A retired pit chief offers to look over your car. "On the house, kid. Pick one."', choices: [
+      { label: 'Fix the bodywork', sub: 'Repair 60% of damage' }, { label: 'Hide a spare bottle', sub: '+1 nitro every race this season' }] };
+    case 'nightdrive': return { title: 'Midnight practice', text: 'The pass is empty at 3 a.m. You could drive it alone… or sleep.', choices: [
+      { label: 'Drive all night', sub: 'Control +1 permanently, but your car takes 15% damage' }, { label: 'Get some sleep', sub: '+1 boon reroll' }] };
+    default: return { title: 'Rumours in the paddock', text: 'Word is the nemesis is struggling with their tires this week.', choices: [
+      { label: 'Study their lines', sub: 'Racecraft +1 permanently ($250)' }, { label: 'Spread a rumour back', sub: 'The nemesis loses 5 points' }, { label: 'Stay focused', sub: 'Nothing happens' }] };
+  }
+}
+export function resolveEvent(s, k, p, car) {
+  const ev = s.event; s.event = null; if (!ev) return '';
+  const pay = (n) => { if (p.cash < n) return false; p.cash -= n; return true; };
+  switch (ev.kind) {
+    case 'sponsor':
+      if (k === 0) { s.contract = { kind: ev.c1, reward: ev.r1 }; return `Signed: ${CONTRACTS[ev.c1].what.toLowerCase()} for $${ev.r1}`; }
+      if (k === 1) { s.contract = { kind: ev.c2, reward: ev.r2, penalty: 150 }; return `Signed: ${CONTRACTS[ev.c2].what.toLowerCase()} for $${ev.r2}`; }
+      return '';
+    case 'tuner':
+      if (k === 0) return pay(220) ? (takePerk(s, 'ignition', p, car), 'Engine +1 for the season') : 'Not enough cash';
+      if (k === 1) return pay(200) ? (takePerk(s, 'rubber', p, car), 'Tires +1 for the season') : 'Not enough cash';
+      return '';
+    case 'challenge': if (k < 2) { s.challenge = { name: ev.rival, stake: k ? 400 : 200 }; return `Bet on: beat ${ev.rival}`; } return '';
+    case 'mechanic': if (k === 0) { car.damage = Math.round(car.damage * 0.4); return 'Bodywork fixed'; } s.perks.bottle = (s.perks.bottle || 0) + 1; return '+1 nitro every race';
+    case 'nightdrive': if (k === 0) { p.driver.ctl = Math.min(10, p.driver.ctl + 1); car.damage = Math.min(100, car.damage + 15); return 'Control +1'; } s.rerolls++; return '+1 reroll';
+    default:
+      if (k === 0) { if (!pay(250)) return 'Not enough cash'; p.driver.rc = Math.min(10, p.driver.rc + 1); return 'Racecraft +1'; }
+      if (k === 1) { const n = s.roster.find((r) => r.nemesis); s.points[n.name] = Math.max(0, s.points[n.name] - 5); return `${n.name} -5 points`; }
+      return '';
+  }
 }

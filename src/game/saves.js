@@ -36,7 +36,7 @@ export function cleanName(name) { return (name || '').replace(/[^\p{L}\p{N} _\-.
 export function wipeEverything() {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('autolite.')) localStorage.removeItem(k); } catch { /* nothing to remove */ }
 }
-export function loadSettings() { return { music: 0.6, sfx: 0.8, engine: true, vibrate: true, shadows: true, ...(read(SETTINGS) || {}) }; }
+export function loadSettings() { return { music: 0.6, sfx: 0.8, engine: true, vibrate: true, shadows: true, units: 'kmh', quality: 'high', tips: {}, ...(read(SETTINGS) || {}) }; }
 export function saveSettings(s) { write(SETTINGS, s); }
 
 // ---------- transfer codes ----------

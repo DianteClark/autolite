@@ -1,7 +1,7 @@
 // Little effects: tire smoke and skid marks when drifting, sparks on contact, brake lights,
 // headlights at night, and rain. Everything is pooled, so a busy race allocates nothing.
 import * as THREE from 'three';
-import { glowTexture } from './style.js?v=20261205-032935';
+import { glowTexture } from './style.js?v=20261205-050723';
 
 const SMOKE = 90, SKIDS = 700, SPARKS = 240, RAIN = 700;
 
@@ -64,11 +64,13 @@ export function createFx(scene) {
 
   // ---- per-car lights ----
   // Brake lights: two red glows at the back. Headlights: two warm glows and a beam on the road.
-  const beamGeo = new THREE.PlaneGeometry(1.6, 6).rotateX(-Math.PI / 2).translate(0, 0.05, 3.2);
+  // A soft pool of light just ahead of the car: short, so it stays on the road through bends.
+  const beamGeo = new THREE.PlaneGeometry(1.5, 3.4).rotateX(-Math.PI / 2).translate(0, 0.05, 1.8);
   const beamTex = (() => {
-    const c = document.createElement('canvas'); c.width = 32; c.height = 64; const g = c.getContext('2d');
-    const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,240,200,0.9)'); gr.addColorStop(1, 'rgba(255,240,200,0)');
-    g.fillStyle = gr; g.beginPath(); g.moveTo(12, 64); g.lineTo(20, 64); g.lineTo(32, 0); g.lineTo(0, 0); g.fill();
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+    g.filter = 'blur(6px)';
+    const gr = g.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, 'rgba(255,240,205,0.55)'); gr.addColorStop(0.6, 'rgba(255,240,205,0.22)'); gr.addColorStop(1, 'rgba(255,240,205,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(22, 124); g.lineTo(42, 124); g.lineTo(58, 8); g.lineTo(6, 8); g.closePath(); g.fill();
     return new THREE.CanvasTexture(c);
   })();
   const lightMat = (color) => new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -89,7 +91,7 @@ export function createFx(scene) {
 
   let night = false;
   function setWeather(w, focus) {
-    night = w === 'night';
+    night = w === 'night' || w === 'dusk';
     rain.visible = w === 'rain';
     if (rain.visible) seedRain(focus.x, focus.z);
   }

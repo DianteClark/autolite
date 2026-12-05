@@ -17,6 +17,7 @@ export const KITS = {
   race: { dir: 'assets/models/racing-kit/' },
   suburban: { dir: 'assets/models/suburban/' },
   nature: { dir: 'assets/models/nature-kit/', flat: true }, // plain material colours, no texture
+  roads: { dir: 'assets/models/city-roads/' },
 };
 export const CLASSES = {
   street: [['car', 'sedan'], ['car', 'hatchback-sports'], ['car', 'suv'], ['car', 'suv-luxury'], ['car', 'taxi'], ['car', 'police'], ['car', 'van'], ['car', 'truck'], ['car', 'truck-flat']],
