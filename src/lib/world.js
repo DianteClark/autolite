@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-003259';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-003259';
-import { STEP, buildCourse, roadMesh, islandShape, generateLayout, buildPath } from './courses.js?v=20261205-003259';
+import { rng } from './rng.js?v=20261205-004845';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-004845';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath } from './courses.js?v=20261205-004845';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -126,7 +126,7 @@ async function buildRoadTrack(style, opts) {
 
 // Build a course. opts: { type: 'mountain'|'lake'|'island'|'seaside'|'circuit', size: 's'|'m'|'l'|'xl', scenery: number }
 // Returns { group, path, framePts, ground: { color, y } }. path.px/pz/ph/pw are centreline samples
-// every STEP metres (position, heading, road width); path.y is the road surface height.
+// every STEP metres (see courses.js: position, heading, road width); path.y is the road surface height.
 export async function buildWorld(opts) {
   trackGroup = new THREE.Group();
   const framePts = opts.type === 'circuit' ? await buildCircuit(opts) : await buildRoadTrack(opts.type, opts);

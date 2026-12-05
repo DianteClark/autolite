@@ -67,9 +67,16 @@ a refresh after that picks up the new build.
 | `index.html` | The web app |
 | `race.html`, `src/race.js` | Race prototype |
 | `stress.html`, `src/stress.js` | Performance stress test |
+| `src/game/sim.js` | The race simulation (no rendering): speeds, lanes, overtakes, results |
 | `src/lib/` | Shared code: models, course generation, world building, camera |
 | `docs/DESIGN.md` | Stats, overtake formula, drivers, run structure |
 | `tools/` | Python scripts for checking and previewing assets |
+
+## Tests
+
+`node --import ./tools/three-loader.mjs tools/sim-test.mjs` generates courses of every
+type and runs full races with the real simulation, failing if cars overlap, get stuck or
+never finish.
 
 ## Tools
 

@@ -1,5 +1,17 @@
 # Autolite — design notes
 
+## Where the prototype is
+
+`race.html` plays one race: 10 cars on a generated public-road course (mountain pass, lake,
+island coast, seaside highway, or a race circuit). Cars drive themselves; the player taps
+**Overtake** when stuck behind someone, and has 2 **Nitro** boosts and 1 **Risk** boost.
+Overtake odds use the formula below. Fuel, damage, laps, results and prize money work.
+Not built yet: the run structure (legs, pit stops, shop, unlocks), training, rival identities
+that persist, and elevation on mountain roads.
+
+Courses are public roads, not race tracks: widths drift between one lane and about 3.5 cars,
+so on narrow stretches the field runs single file and passing has to wait for the road to open.
+
 A racing roguelite for phones, played as an HTML web app. You build the car and
 driver between legs; the race runs itself, and you step in with a few timed taps.
 

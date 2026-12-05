@@ -1,0 +1,34 @@
+// Headless race check: generates courses, runs full races with the real simulation, and fails
+// if cars overlap, get stuck, or never finish. Run: node --import ./tools/three-loader.mjs tools/sim-test.mjs
+import { setSeed } from '../src/lib/rng.js';
+import { CAR_W } from '../src/lib/models.js';
+import { buildCourse, generateLayout, buildPath } from '../src/lib/courses.js';
+import { createRace } from '../src/game/sim.js';
+
+const stat = (s) => 3 + (s % 5);
+let failures = 0;
+for (const type of ['mountain', 'lake', 'island', 'seaside', 'circuit']) {
+  for (const seed of [1, 2, 3]) {
+    setSeed(seed * 7919);
+    let path;
+    if (type === 'circuit') { path = buildPath(generateLayout('m')); path.pw = new Float32Array(path.n).fill(3.68); }
+    else path = buildCourse(type, 'm');
+    const entrants = Array.from({ length: 10 }, (_, k) => ({ name: 'R' + k, isPlayer: false, rc: stat(k), ctl: stat(k + 1), nrv: stat(k + 2), eng: stat(k + 3), grip: stat(k + 4), arm: stat(k + 5) }));
+    const race = createRace({ path, laps: 2, entrants });
+    let t = 0, overlaps = 0, overtakes = 0, passes = 0;
+    while (t < 600 && race.finishOrder.length + race.racers.filter((r) => r.dnf).length < 10) {
+      race.step(1 / 30); t += 1 / 30;
+      for (const e of race.events) if (e.type === 'overtake') { overtakes++; if (e.ok) passes++; }
+      race.events.length = 0;
+      const on = race.racers.filter((r) => !r.finished && !r.dnf);
+      for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+        if (Math.abs(race.gap(on[i], on[j])) < 2.4 && Math.abs(on[i].lat - on[j].lat) < CAR_W * 0.85) overlaps++;
+      }
+    }
+    const done = race.finishOrder.length, dnf = race.racers.filter((r) => r.dnf).length;
+    const ok = done + dnf === 10 && overlaps === 0;
+    if (!ok) failures++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${type.padEnd(8)} seed ${seed}: ${path.length.toFixed(0)} m, ${t.toFixed(0)} s, finished ${done}, wrecked ${dnf}, overlaps ${overlaps}, overtakes ${passes}/${overtakes}`);
+  }
+}
+process.exit(failures ? 1 : 0);

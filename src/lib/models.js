@@ -75,3 +75,16 @@ export async function loadModel(kit, name, mirror = false) {
   return model;
 }
 
+
+// Kenney's vehicles are modelled facing -z; the game drives along +z. loadCar returns the
+// model turned around, with its own cached geometry, so cars point the way they travel.
+export async function loadCar(kit, name) {
+  const key = kit + '/' + name + '#car';
+  if (modelCache.has(key)) return modelCache.get(key);
+  const m = await loadModel(kit, name);
+  const geo = m.geo.clone().rotateY(Math.PI);
+  geo.computeBoundingBox(); geo.computeBoundingSphere();
+  const car = { ...m, geo };
+  modelCache.set(key, car);
+  return car;
+}

@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-003259';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-003259';
+import { rng } from './rng.js?v=20261205-004845';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-004845';
 
 export const STEP = 0.25; // metres between centreline samples
 
@@ -148,7 +148,7 @@ const COURSES = {
   lake(sc) {
     const roadR = polarWobble(34 * sc, 0.32);
     const p = samplesFromPolar(roadR);
-    setWidths(p, MIN_CARS_WIDE, 2.6);
+    setWidths(p, MIN_CARS_WIDE, 3.0);
     const q = rng() * 6.28;
     p.lakeR = (t) => roadR(t) - 5 - 3 * (0.5 + 0.5 * Math.sin(4 * t + q));
     p.style = 'lake';

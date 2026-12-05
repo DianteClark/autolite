@@ -1,11 +1,11 @@
 // Autolite stress test: a generated course, many instanced cars, a 3/4 isometric camera that
 // frames the course and zooms in on overtakes, and a benchmark.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-003259';
-import { CAR_W, CLASSES, CLASS_SPEED, loadModel } from './lib/models.js?v=20261205-003259';
-import { STEP } from './lib/courses.js?v=20261205-003259';
-import { buildWorld, disposeGroup, instanced, dummy } from './lib/world.js?v=20261205-003259';
-import { IsoView } from './lib/view.js?v=20261205-003259';
+import { setSeed, rng } from './lib/rng.js?v=20261205-004845';
+import { CAR_W, CLASSES, CLASS_SPEED, loadCar } from './lib/models.js?v=20261205-004845';
+import { STEP } from './lib/courses.js?v=20261205-004845';
+import { buildWorld, disposeGroup, instanced, dummy } from './lib/world.js?v=20261205-004845';
+import { IsoView } from './lib/view.js?v=20261205-004845';
 
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
 setSeed(Number(new URLSearchParams(location.search).get('seed')) || (Date.now() % 100000));
@@ -64,7 +64,7 @@ const LANES = [-1.1, 0, 1.1];
 async function buildCars() {
   const id = ++buildId;
   const pool = CLASSES[ui.cls.value];
-  const models = await Promise.all(pool.map(([k, n]) => loadModel(k, n)));
+  const models = await Promise.all(pool.map(([k, n]) => loadCar(k, n)));
   if (id !== buildId || !path) return; // a newer rebuild started while models loaded
   for (const m of carMeshes) { scene.remove(m); m.dispose(); }
   carMeshes = [];
