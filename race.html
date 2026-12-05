@@ -2,18 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16171F">
 <link rel="icon" href="data:,">
 <title>Autolite — race</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #16171F; color: #F2F2F5;
-    font-family: system-ui, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  html, body { margin: 0; height: 100%; background: #0d0e13; color: #F2F2F5; font-family: system-ui, sans-serif; overflow: hidden;
+    overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  /* The game is a portrait phone screen. On anything wider it sits in a phone-sized column. */
+  #app { position: relative; width: min(100vw, 480px); height: 100dvh; margin: 0 auto; overflow: hidden; background: #16171F; }
+  #app canvas { display: block; position: absolute; inset: 0; }
+  button { touch-action: manipulation; }
+  #rotate { display: none; position: absolute; inset: 0; z-index: 50; background: #16171F; align-items: center; justify-content: center;
+    flex-direction: column; gap: 12px; font-weight: 800; font-size: 18px; text-align: center; padding: 24px; }
+  #rotate small { font-weight: 500; color: #A3A7B7; font-size: 14px; }
+  @media (orientation: landscape) and (max-height: 500px) { #rotate { display: flex; } }
   .hidden { display: none !important; }
   .panel { background: #16171FE6; border-radius: 8px; }
 
-  #hud { position: fixed; top: 0; left: 0; right: 0; padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  #hud { position: absolute; top: 0; left: 0; right: 0; padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
     background: #16171FE6; display: flex; flex-direction: column; gap: 8px; }
   #hud .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   #pos { font-size: 28px; font-weight: 800; color: #F5C542; }
@@ -28,11 +37,12 @@
   #cam { height: 44px; min-width: 84px; padding: 0 12px; border-radius: 8px; border: 2px solid #5ED3E0; background: #23252F;
     color: #5ED3E0; font-weight: 800; font-size: 14px; }
 
-  #controls { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  #controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
     background: #16171FE6; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   #controls button { height: 56px; border-radius: 8px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-size: 16px; font-weight: 800; }
   #controls button b { font-weight: 600; color: #A3A7B7; margin-left: 6px; }
-  #controls button:disabled { opacity: 0.45; }
+  #controls button.off { opacity: 0.45; }
+  #controls button:active:not(.off), #cam:active { transform: scale(0.97); }
   #overtake { grid-column: 1 / -1; height: 72px !important; background: #F5C542 !important; color: #16171F !important; border: 0 !important;
     display: flex; align-items: center; justify-content: space-between; padding: 0 18px; text-align: left; }
   #overtake small { display: block; font-size: 12px; font-weight: 600; margin-top: 4px; }
@@ -40,14 +50,14 @@
   #nitro { border-color: #5ED3E0 !important; color: #5ED3E0 !important; }
   #risk.on { border-color: #F5C542 !important; color: #F5C542 !important; }
 
-  #toast { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(0.9); padding: 10px 16px; border-radius: 8px;
+  #toast { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(0.9); padding: 10px 16px; border-radius: 8px;
     background: #16171FE6; font-weight: 800; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   #toast.good { color: #7FD46A; } #toast.bad { color: #F0646C; }
-  #count { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 72px; font-weight: 900; color: #F5C542;
+  #count { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 72px; font-weight: 900; color: #F5C542;
     text-shadow: 0 4px 0 #16171F; pointer-events: none; }
 
-  .sheet { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .sheet { position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
   .sheet h1 { margin: 0; font-size: 24px; }
   .sheet p { margin: 0; color: #A3A7B7; font-size: 14px; line-height: 1.4; }
   .sheet label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3A7B7; }
@@ -59,13 +69,15 @@
   #result-list li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #343745; }
   #result-list li span { width: 24px; color: #A3A7B7; font-weight: 700; }
   #result-list li.me { color: #F5C542; font-weight: 800; }
-  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #A3A7B7; }
+  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #A3A7B7; }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
 </script>
 </head>
 <body>
+<div id="rotate">Turn your phone upright<small>Autolite is played in portrait.</small></div>
+<div id="app">
 <div id="hud" class="hidden">
   <div class="row">
     <div><span id="pos">P–</span><span id="field"></span></div>
@@ -81,8 +93,8 @@
 
 <div id="controls" class="hidden">
   <button id="overtake" type="button"><span>Overtake<small id="ot-sub"></small></span><span id="ot-odds"></span></button>
-  <button id="nitro" type="button">Nitro<b>×2</b></button>
-  <button id="risk" type="button">Risk<b>×1</b></button>
+  <button id="nitro" type="button">Nitro<b id="nitro-n">×2</b></button>
+  <button id="risk" type="button">Risk<b id="risk-n">×1</b></button>
 </div>
 
 <div id="toast"></div>
@@ -114,6 +126,7 @@
   <button id="again" class="go" type="button">Next race</button>
 </div>
 
-<script type="module" src="src/race.js?v=20261205-002814"></script>
+</div>
+<script type="module" src="src/race.js?v=20261205-003259"></script>
 </body>
 </html>

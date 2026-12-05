@@ -1,11 +1,11 @@
 // Autolite race prototype: one race on a generated public-road course. The cars drive
 // themselves; the player decides when to try an overtake, and when to use nitro and risk.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-002814';
-import { CAR_W, CLASSES, loadModel } from './lib/models.js?v=20261205-002814';
-import { STEP } from './lib/courses.js?v=20261205-002814';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-002814';
-import { IsoView } from './lib/view.js?v=20261205-002814';
+import { setSeed, rng } from './lib/rng.js?v=20261205-003259';
+import { CAR_W, CLASSES, loadModel } from './lib/models.js?v=20261205-003259';
+import { STEP } from './lib/courses.js?v=20261205-003259';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-003259';
+import { IsoView } from './lib/view.js?v=20261205-003259';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -29,10 +29,12 @@ const PLAYER = { name: 'You', rc: 6, ctl: 6, nrv: 5, eng: 6, grip: 6, arm: 5, mo
 // ---------- scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
+const app = $('app');
+const appW = () => app.clientWidth, appH = () => app.clientHeight;
+renderer.setSize(appW(), appH());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-document.body.prepend(renderer.domElement);
+app.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9cc9e8);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x5a8a50, 1.6));
@@ -274,26 +276,27 @@ function updateCamera(dt) {
   view.tzoom = zoom;
   view.update(dt);
 }
-$('cam').onclick = () => {
+$('cam').addEventListener('pointerdown', (e) => { e.preventDefault(); cycleCamera(); });
+function cycleCamera() {
   camMode = camMode === 'free' ? 'follow' : CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length];
   $('cam').textContent = CAM_LABEL[camMode];
-};
+}
 // free look: one finger pans, two fingers pinch to zoom
 const touches = new Map();
 let pinch = null;
 const canvas = renderer.domElement;
-canvas.addEventListener('pointerdown', (e) => { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', (e) => { touches.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 }); canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointerup', (e) => { touches.delete(e.pointerId); pinch = null; });
 canvas.addEventListener('pointercancel', (e) => { touches.delete(e.pointerId); pinch = null; });
 canvas.addEventListener('pointermove', (e) => {
   const t = touches.get(e.pointerId); if (!t) return;
   const dx = e.clientX - t.x, dy = e.clientY - t.y;
-  t.x = e.clientX; t.y = e.clientY;
-  if (Math.abs(dx) + Math.abs(dy) < 1) return;
+  t.x = e.clientX; t.y = e.clientY; t.moved += Math.abs(dx) + Math.abs(dy);
+  if (t.moved < 10 && touches.size === 1) return; // a tap with a shaky finger is not a drag
   enterFree();
   if (touches.size === 1) {
     // move the focus opposite to the finger, in ground coordinates
-    const wpp = (view.camera.right - view.camera.left) / innerWidth;
+    const wpp = (view.camera.right - view.camera.left) / appW();
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), view.dir).normalize();
     const fwd = new THREE.Vector3(-view.dir.x, 0, -view.dir.z).normalize();
     const k = wpp / Math.sin(0.66); // screen y covers more ground at this angle
@@ -311,33 +314,41 @@ function enterFree() { if (camMode !== 'free') { camMode = 'free'; $('cam').text
 // ---------- HUD ----------
 let toastTimer = 0;
 function toast(text, kind) { const t = $('toast'); t.textContent = text; t.className = 'show ' + kind; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = ''), 1800); }
+const shown = new Map();
+function setText(id, text) { if (shown.get(id) !== text) { shown.set(id, text); $(id).textContent = text; } }
+function setOff(id, off) { const k = id + ':off'; if (shown.get(k) !== off) { shown.set(k, off); $(id).classList.toggle('off', off); } }
+function setStyle(id, prop, val) { const k = id + ':' + prop; if (shown.get(k) !== val) { shown.set(k, val); $(id).style[prop] = val; } }
 function hud() {
-  $('pos').textContent = `P${player.place}`;
-  $('field').textContent = ` / ${racers.filter((r) => !r.dnf).length}`;
-  $('lap').textContent = `Lap ${Math.min(laps, Math.max(1, player.lap + 1))} / ${laps}`;
-  $('progress').style.width = `${Math.max(0, Math.min(100, ((player.lap + player.d / path.length) / laps) * 100))}%`;
-  $('fuelv').textContent = `${Math.round(player.fuel)}%`; $('fuelbar').style.width = `${player.fuel}%`;
-  $('dmgv').textContent = `${Math.round(player.damage)}%`; $('dmgbar').style.width = `${player.damage}%`;
-  $('nitro').querySelector('b').textContent = `×${player.nitro}`;
-  $('nitro').disabled = player.nitro <= 0 || phase !== 'race';
-  $('risk').querySelector('b').textContent = `×${player.risk}`;
-  $('risk').disabled = (player.risk <= 0 && !player.riskOn) || phase !== 'race';
+  setText('pos', `P${player.place}`);
+  setText('field', ` / ${racers.filter((r) => !r.dnf).length}`);
+  setText('lap', `Lap ${Math.min(laps, Math.max(1, player.lap + 1))} / ${laps}`);
+  setStyle('progress', 'width', `${Math.max(0, Math.min(100, ((player.lap + player.d / path.length) / laps) * 100)).toFixed(1)}%`);
+  setText('fuelv', `${Math.round(player.fuel)}%`); setStyle('fuelbar', 'width', `${Math.round(player.fuel)}%`);
+  setText('dmgv', `${Math.round(player.damage)}%`); setStyle('dmgbar', 'width', `${Math.round(player.damage)}%`);
+  setText('nitro-n', `×${player.nitro}`); setOff('nitro', player.nitro <= 0 || phase !== 'race');
+  setText('risk-n', `×${player.risk}`); setOff('risk', (player.risk <= 0 && !player.riskOn) || phase !== 'race');
   $('risk').classList.toggle('on', player.riskOn);
   // overtake button: the car ahead, the odds, and whether there is room
   target = phase === 'race' ? carAhead(player, 7) : null;
-  const btn = $('overtake');
-  if (!target) { btn.disabled = true; $('ot-odds').textContent = ''; $('ot-sub').textContent = 'No one close ahead'; }
+  if (!target) { setOff('overtake', true); setText('ot-odds', ''); setText('ot-sub', 'No one close ahead'); }
   else {
     const room = freeLane(player) !== null;
-    btn.disabled = !room || clock - player.lastTry < 1.2;
-    $('ot-odds').textContent = `${overtakeChance(player, target)}%`;
-    $('ot-sub').textContent = room ? `vs ${target.name} · ${isStraight(player.d) ? 'straight' : 'bend'}` : `vs ${target.name} · no room here`;
+    setOff('overtake', !room || clock - player.lastTry < 1.2);
+    setText('ot-odds', `${overtakeChance(player, target)}%`);
+    setText('ot-sub', room ? `vs ${target.name} · ${isStraight(player.d) ? 'straight' : 'bend'}` : `vs ${target.name} · no room here`);
   }
   targetRing.visible = !!target;
 }
-$('overtake').onclick = () => { if (target && phase === 'race') attemptOvertake(player, target); };
-$('nitro').onclick = () => { if (player.nitro > 0) { player.nitro--; player.nitroT = 2.5; toast('Nitro!', 'good'); } };
-$('risk').onclick = () => { if (player.riskOn) return; if (player.risk > 0) { player.risk--; player.riskOn = true; toast('Risk ready: +20% on your next overtake', 'good'); } };
+// Buttons act on pointerdown: immediate, and not lost if the button changes during the tap.
+function onTap(id, fn) { $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(e); }); }
+onTap('overtake', () => {
+  if (phase !== 'race') return;
+  if (!target) return toast('No one close ahead', 'bad');
+  if (clock - player.lastTry < 1.2) return;
+  if (attemptOvertake(player, target) === 'blocked') toast('No room to pass here', 'bad');
+});
+onTap('nitro', () => { if (phase === 'race' && player.nitro > 0) { player.nitro--; player.nitroT = 2.5; toast('Nitro!', 'good'); } });
+onTap('risk', () => { if (phase !== 'race' || player.riskOn) return; if (player.risk > 0) { player.risk--; player.riskOn = true; toast('Risk ready: +20% on your next overtake', 'good'); } });
 
 // ---------- flow ----------
 async function newRace() {
@@ -373,10 +384,12 @@ $('start').onclick = newRace;
 $('again').onclick = () => { $('results').classList.add('hidden'); $('menu').classList.remove('hidden'); phase = 'menu'; };
 
 function measure() {
-  view.top = $('hud').classList.contains('hidden') ? 0 : $('hud').getBoundingClientRect().bottom;
-  view.bottom = $('controls').classList.contains('hidden') ? 0 : innerHeight - $('controls').getBoundingClientRect().top;
+  const top = app.getBoundingClientRect().top;
+  view.width = appW(); view.height = appH();
+  view.top = $('hud').classList.contains('hidden') ? 0 : $('hud').getBoundingClientRect().bottom - top;
+  view.bottom = $('controls').classList.contains('hidden') ? 0 : appH() - ($('controls').getBoundingClientRect().top - top);
 }
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); measure(); });
+addEventListener('resize', () => { renderer.setSize(appW(), appH()); measure(); });
 
 // ---------- loop ----------
 let last = performance.now();
@@ -400,6 +413,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 $('build').textContent = 'Build ' + BUILD;
+measure();
 // a course behind the menu, so the first screen is not empty
 await buildCourse('mountain', 'm');
 view.tx = view.bounds.cx; view.tz = view.bounds.cz; view.jump();

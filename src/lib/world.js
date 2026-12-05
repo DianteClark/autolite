@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-002814';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-002814';
-import { STEP, buildCourse, roadMesh, islandShape, generateLayout, buildPath } from './courses.js?v=20261205-002814';
+import { rng } from './rng.js?v=20261205-003259';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-003259';
+import { STEP, buildCourse, roadMesh, islandShape, generateLayout, buildPath } from './courses.js?v=20261205-003259';
 
 let path = null, trackGroup = null, groundInfo = null;
 

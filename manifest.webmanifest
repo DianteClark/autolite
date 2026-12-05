@@ -1,0 +1,9 @@
+{
+  "name": "Autolite",
+  "short_name": "Autolite",
+  "start_url": "race.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#16171F",
+  "theme_color": "#16171F"
+}
