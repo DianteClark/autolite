@@ -36,9 +36,12 @@ const materials = new Map();
 
 const NATURE_FIX = { leafsGreen: new THREE.Color(0.25, 0.70, 0.42), leafsDark: new THREE.Color(0.13, 0.50, 0.36), grass: new THREE.Color(0.30, 0.74, 0.40),
   stone: new THREE.Color(0.70, 0.74, 0.76), stoneDark: new THREE.Color(0.50, 0.55, 0.60) };
+// Course variants of nature models: 'rock_tallA~sand' grows sand instead of grass, '~snow' a cap of snow
+const VARIANT = { sand: { grass: new THREE.Color(0.80, 0.55, 0.30) }, snow: { grass: new THREE.Color(0.92, 0.95, 1.0), leafsDark: new THREE.Color(0.10, 0.42, 0.32) } };
 // Load a GLB and flatten it into one geometry plus its kit's shared material.
-export async function loadModel(kit, name, mirror = false) {
-  const key = kit + '/' + name + (mirror ? '#m' : '');
+export async function loadModel(kit, fullName, mirror = false) {
+  const key = kit + '/' + fullName + (mirror ? '#m' : '');
+  const [name, variant] = fullName.split('~'), fix = { ...NATURE_FIX, ...(VARIANT[variant] || {}) };
   if (modelCache.has(key)) return modelCache.get(key);
   const flat = !!KITS[kit].flat;
   const keep = flat ? ['position', 'normal', 'color'] : ['position', 'normal', 'uv'];
@@ -52,7 +55,7 @@ export async function loadModel(kit, name, mirror = false) {
     if (g.index) g = g.toNonIndexed();
     if (flat) { // bake the material colour into vertex colours so one material serves the whole kit
       // Kenney's nature palette is cool and teal; warm it toward greens and greys so woods and rocks sit with the ground
-      const c = NATURE_FIX[o.material.name] || o.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
+      const c = fix[o.material.name] || o.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     }
