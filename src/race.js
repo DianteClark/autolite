@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-070750';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-070750';
-import { STEP } from './lib/courses.js?v=20261205-070750';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-070750';
-import { IsoView } from './lib/view.js?v=20261205-070750';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-070750';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-070750';
+import { setSeed, rng } from './lib/rng.js?v=20261205-071254';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-071254';
+import { STEP } from './lib/courses.js?v=20261205-071254';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-071254';
+import { IsoView } from './lib/view.js?v=20261205-071254';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-071254';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-071254';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-070750';
-import * as G from './game/profile.js?v=20261205-070750';
-import * as S from './game/saves.js?v=20261205-070750';
-import * as SN from './game/season.js?v=20261205-070750';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-070750';
-import { createAudio } from './game/audio.js?v=20261205-070750';
+import { createFx } from './game/fx.js?v=20261205-071254';
+import * as G from './game/profile.js?v=20261205-071254';
+import * as S from './game/saves.js?v=20261205-071254';
+import * as SN from './game/season.js?v=20261205-071254';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-071254';
+import { createAudio } from './game/audio.js?v=20261205-071254';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -378,8 +378,13 @@ $('pm-quit').addEventListener('click', () => {
 const SPEED_SCALE = 6.3;
 const speedText = (v) => settings.units === 'mph' ? `${Math.round(v * SPEED_SCALE / 1.609)} mph` : `${Math.round(v * SPEED_SCALE)} km/h`;
 function hud(dt) {
-  setText('pos', `P${player.place || '–'}`);
-  setText('field', ` / ${race.racers.filter((r) => !r.dnf).length}`);
+  if (offer && offer.duel) { // a duel: your role and the gap in seconds instead of a position
+    const them = race.racers.find((r) => !r.isPlayer), g = race.gap(player, them) / Math.max(4, player.v);
+    setText('pos', offer.meLead ? 'LEAD' : 'CHASE'); setText('field', ` ${g > 0 ? '−' : '+'}${Math.abs(g).toFixed(1)}s`);
+  } else {
+    setText('pos', `P${player.place || '–'}`);
+    setText('field', ` / ${race.racers.filter((r) => !r.dnf).length}`);
+  }
   if (phase === 'race' && race.green && laps > 1 && player.lap === laps - 1 && !finalLapShown && !player.finished) {
     finalLapShown = true;
     $('count').textContent = 'FINAL LAP'; setClass('count', 'banner', true); setClass('count', 'roll', false); setClass('count', 'hidden', false);
