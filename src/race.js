@@ -2,17 +2,18 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-032006';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-032006';
-import { STEP } from './lib/courses.js?v=20261205-032006';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-032006';
-import { IsoView } from './lib/view.js?v=20261205-032006';
-import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-032006';
-import { makeCar } from './game/style.js?v=20261205-032006';
-import { createFx } from './game/fx.js?v=20261205-032006';
-import * as G from './game/profile.js?v=20261205-032006';
-import * as S from './game/saves.js?v=20261205-032006';
-import { createAudio } from './game/audio.js?v=20261205-032006';
+import { setSeed, rng } from './lib/rng.js?v=20261205-032935';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-032935';
+import { STEP } from './lib/courses.js?v=20261205-032935';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-032935';
+import { IsoView } from './lib/view.js?v=20261205-032935';
+import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-032935';
+import { makeCar } from './game/style.js?v=20261205-032935';
+import { createFx } from './game/fx.js?v=20261205-032935';
+import * as G from './game/profile.js?v=20261205-032935';
+import * as S from './game/saves.js?v=20261205-032935';
+import * as SN from './game/season.js?v=20261205-032935';
+import { createAudio } from './game/audio.js?v=20261205-032935';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -101,7 +102,7 @@ let race = null, player = null;
 let attract = false, star = null, starUntil = 0; // attract mode: a race of rivals behind the menus
 const looks = new Map(); // racer -> car (group, flame, lights) from style.js / fx.js
 const pick = (list) => list[Math.floor(rng() * list.length)];
-async function buildField(rivalsOnly = false) {
+async function buildField(rivalsOnly = false, roster = null, reverseGrid = false) {
   for (const car of looks.values()) scene.remove(car.group);
   looks.clear();
   for (const dot of stripDots.values()) dot.remove();
@@ -112,7 +113,11 @@ async function buildField(rivalsOnly = false) {
   const [lo, hi] = profile ? G.rivalRange(profile) : [4, 7];
   const roll = () => lo + Math.floor(rng() * (hi - lo + 1));
   const entrants = [];
-  for (let k = 0; k < FIELD; k++) {
+  if (roster) { // a season: the same field every round, plus you with your boons
+    entrants.push(...roster.map((e) => ({ ...e, isPlayer: false })));
+    entrants.push(SN.applyPerks(G.playerEntrant(profile), profile.season));
+  }
+  for (let k = 0; k < (roster ? 0 : FIELD); k++) {
     if (!rivalsOnly && k === FIELD - 4) { entrants.push(G.playerEntrant(profile)); continue; } // start near the back
     const model = pick(pool), [drive, weight] = RIVAL_CARS[model[1]] || ['rwd', 1150];
     entrants.push({
@@ -123,7 +128,7 @@ async function buildField(rivalsOnly = false) {
     });
     if (entrants[k].aero) entrants[k].style.spoiler = true;
   }
-  const r = createRace({ path, laps, entrants, weather });
+  const r = createRace({ path, laps, entrants, weather, reverseGrid });
   for (const racer of r.racers) {
     const car = await makeCar(...racer.model, racer.style || {});
     car.group.scale.setScalar(CAR_W / car.width);
@@ -234,6 +239,12 @@ function hud(dt) {
   const L = path.length;
   setText('pos', `P${player.place || '–'}`);
   setText('field', ` / ${race.racers.filter((r) => !r.dnf).length}`);
+  if (phase === 'race' && race.green && laps > 1 && player.lap === laps - 1 && !finalLapShown && !player.finished) {
+    finalLapShown = true;
+    $('count').textContent = 'FINAL LAP'; setClass('count', 'banner', true); setClass('count', 'roll', false); setClass('count', 'hidden', false);
+    setTimeout(() => { setClass('count', 'hidden', true); setClass('count', 'banner', false); }, 1600);
+    audio.beep(880, 0.1, 0.25); setTimeout(() => audio.beep(1320, 0.25, 0.25), 140);
+  }
   setText('lap', `Lap ${Math.min(laps, Math.max(1, player.lap + 1))}/${laps}`);
   const tags = [Math.abs(player.drift) > 0.12 ? 'drift' : '', player.towT > 0 ? 'slipstream' : '', player.zoneT > 0 ? 'ZONE' : ''].filter(Boolean);
   setText('speed', `${Math.round(player.v * 3.6)} km/h${tags.length ? ' · ' + tags.join(' · ') : ''}`);
@@ -319,20 +330,20 @@ function drawStrip() {
 // Cut-in: a slanted banner with the driver and the move they just pulled, one at a time.
 const cutQueue = [];
 let cutBusy = false;
-function cutin(r, title, sub) {
+function cutin(r, title, sub, cls = null, ms = 1500) {
   if (cutQueue.length > 2) return;
-  cutQueue.push({ r, title, sub });
+  cutQueue.push({ r, title, sub, cls, ms });
   if (!cutBusy) nextCutin();
 }
 function nextCutin() {
   const c = cutQueue.shift(); if (!c) { cutBusy = false; return; }
   cutBusy = true;
   const el = $('cutin');
-  el.className = c.r.isPlayer ? 'mine' : 'theirs';
+  el.className = c.cls || (c.r.isPlayer ? 'mine' : 'theirs');
   $('cut-name').textContent = c.r.isPlayer ? 'YOU' : c.r.name.toUpperCase();
   $('cut-title').textContent = c.title; $('cut-sub').textContent = c.sub || '';
   void el.offsetWidth; el.classList.add('show');
-  setTimeout(() => { el.classList.remove('show'); setTimeout(nextCutin, 250); }, 1500);
+  setTimeout(() => { el.classList.remove('show'); setTimeout(nextCutin, 250); }, c.ms);
 }
 // Slow motion for a moment of real time (the simulation runs slower, the camera frames it).
 const warp = { until: 0, scale: 1 };
@@ -368,6 +379,11 @@ function handleEvents() {
         if (mine && e.contact) { shake = 0.35; buzz(60); }
         if (e.contact) audio.play('hit', { volume: 0.7 });
       } else if (Math.abs(race.gap(player, e.a)) < 25) keyMoment(e.a, 2.0, e.b);
+    } else if (e.type === 'passed' && involvesMe && (e.a.nemesis || e.b.nemesis) && nemesisMoments < 3) {
+      nemesisMoments++;
+      if (e.a.nemesis) { cutin(e.a, e.a.title, pick(['"Too slow."', '"Is that all?"', '"Watch closely."', '"This road is mine."']), 'nemesis', 1800); toast(`${e.a.name} got past you`, 'bad'); }
+      else { cutin(player, 'Passed the nemesis!', `${e.b.name}: "...Interesting."`, 'mine', 1800); toast(`Passed ${e.b.name}!`, 'good'); audio.play('pass', { volume: 0.7 }); }
+      slowmo(0.8, 0.4); keyMoment(e.a, 2.2, e.b);
     } else if (e.type === 'passed' && involvesMe) {
       toast(e.a.isPlayer ? `Passed ${e.b.name}!` : `${e.a.name} got past you`, e.a.isPlayer ? 'good' : 'bad');
       if (e.a.isPlayer) { buzz(25); audio.play('pass', { volume: 0.6 }); }
@@ -488,14 +504,15 @@ async function showPreview() {
 // ---------- flow ----------
 // Screens: title → menu → garage → race → results → garage … Behind every menu a race of rivals
 // runs by itself (attract mode), so the app always has something moving.
-const SCREENS = ['title', 'menu', 'newname', 'profiles', 'pdetail', 'settings', 'credits', 'garage', 'quali', 'results'];
+const SCREENS = ['title', 'menu', 'newname', 'profiles', 'pdetail', 'settings', 'credits', 'garage', 'season', 'draft', 'send', 'quali', 'results'];
 let screen = 'title';
 function show(id) {
   screen = id || 'race';
   for (const s of SCREENS) setClass(s, 'hidden', s !== id);
-  if (id === 'garage') { renderGarage(); $('g-name').textContent = profile.driver.name; }
+  if (id === 'garage') { renderGarage(); renderSeasonCard(); $('g-name').textContent = profile.driver.name; }
   measure();
 }
+let finalLapShown = false, nemesisMoments = 0;
 let phase = 'attract', countdown = -2, lastBeep = 0, attractBusy = false, courseType = 'mountain';
 const COURSE_NAME = { mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit' };
 async function startAttract() {
@@ -515,19 +532,21 @@ async function startAttract() {
   fx.setWeather(weather, g.position);
   attractBusy = false; measure();
 }
-async function newRace() {
+let offer = null; // the season route being raced, or null for a quick race
+async function newRace(route = null) {
   if (attractBusy) return;
-  phase = 'loading'; attract = false;
+  phase = 'loading'; attract = false; offer = route;
   for (const s of SCREENS) setClass(s, 'hidden', true);
   setClass('loading', 'hidden', false);
   setSeed(seed++);
-  const w = $('weather').value;
+  const w = route ? route.weather : $('weather').value;
   weather = w === 'random' ? pick(['clear', 'clear', 'rain', 'night']) : w;
   applyWeather(weather);
-  courseType = $('course').value;
-  await buildCourse(courseType, $('size').value);
-  await buildField();
-  moment = null; lastPlace = 0;
+  courseType = route ? route.course : $('course').value;
+  await buildCourse(courseType, route ? route.size : $('size').value);
+  if (route) await buildField(false, SN.roundRivals(profile.season, route), route.twist === 'reverse');
+  else await buildField();
+  moment = null; lastPlace = 0; finalLapShown = false; nemesisMoments = 0;
   race.racers.forEach(placeCar);
   setCam('follow');
   const g = looks.get(player).group;
@@ -538,9 +557,13 @@ async function newRace() {
   // qualifying results: the order everyone rolls out in
   const pole = race.qualifying[0].time, fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   $('q-list').innerHTML = race.qualifying.map(({ racer, time }, k) => `<li class="${racer.isPlayer ? 'me' : ''} ${k === 0 ? 'pole' : ''}"><span>${k + 1}</span><b>${racer.isPlayer ? racer.name + ' (you)' : racer.name}</b><em>${k === 0 ? fmt(time) + ' · pole' : '+' + (time - pole).toFixed(2)}</em></li>`).join('');
-  $('q-sub').textContent = `${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + (weather === 'rain' ? 'rain' : 'night') : ''}. Fastest lap starts at the front. You start P${player.grid}.`;
+  const reverse = offer && offer.twist === 'reverse';
+  $('q-sub').textContent = `${offer ? `Round ${profile.season.round + 1}/${SN.ROUNDS} · ${SN.TWISTS[offer.twist].label} · ` : ''}${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + (weather === 'rain' ? 'rain' : 'night') : ''}. ${reverse ? 'Reverse grid: fastest at the back.' : 'Fastest lap starts at the front.'} You start P${player.grid}.`;
   phase = 'quali'; show('quali');
   audio.play('confirm', { volume: 0.5 });
+  // the nemesis introduces themselves
+  const nem = race.racers.find((r) => r.nemesis);
+  if (nem) setTimeout(() => { cutin(nem, nem.title, `"${nem.line}"`, 'nemesis', 2600); audio.play('skill', { volume: 0.6, rate: 0.7 }); }, 400);
 }
 // Rolling start: everyone eases off the grid in single file at pace; when the last car crosses
 // the line it's green and the race is on.
@@ -560,19 +583,36 @@ function endRace() {
   phase = 'done';
   audio.engineOff();
   const rows = race.standings(), pi = rows.indexOf(player);
-  const prize = G.recordRace(profile, pi + 1, player.damage, player.dnf);
+  const mul = offer ? SN.prizeMultiplier(profile.season, offer) : 1;
+  const prize = G.recordRace(profile, pi + 1, player.damage, player.dnf, mul);
+  let round = null;
+  if (offer) {
+    const se = profile.season, car = profile.cars[profile.current];
+    round = SN.recordRound(se, offer, rows.map((r) => r.name), player.name, player.dnf);
+    profile.cash += round.grudgeBonus;
+    SN.afterRaceRepairs(se, car);
+    G.saveProfile(profile);
+  }
   $('result-title').textContent = player.dnf ? 'Wrecked!' : pi === 0 ? 'You win!' : `You finished P${pi + 1}`;
   $('result-cash').textContent = player.dnf ? 'No prize money · the car needs repairs' : `+$${prize}${player.damage >= 1 ? ` · ${Math.round(player.damage)}% damage to repair` : ''}`;
   const gained = player.grid - (pi + 1);
   if (!player.dnf) $('result-cash').textContent += ` · ${gained > 0 ? `gained ${gained} place${gained > 1 ? 's' : ''}` : gained < 0 ? `lost ${-gained}` : 'held your place'}`;
   $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span>${r.name}${r.skills.length ? ` <small class="muted">${SKILLS[r.skills[0]].label}</small>` : ''}${r.dnf ? ' · out' : ''}</li>`).join('');
+  $('result-season').innerHTML = round ? seasonResultHtml(round) : '';
+  $('again').textContent = round ? 'Continue' : 'Race again';
+  setClass('setup', 'hidden', !!round); setClass('again', 'wide', !!round);
   setClass('controls', 'hidden', true);
   targetRing.visible = false; setClass('tag', 'hidden', true); setClass('speedlines', 'on', false);
   if (prize) setTimeout(() => audio.play('coin', { volume: 0.7 }), 600);
+  if (round && !round.made) setTimeout(() => audio.play('lose', { volume: 0.7 }), 900);
   show('results');
 }
-$('start').addEventListener('click', newRace);
-$('again').addEventListener('click', newRace);
+$('start').addEventListener('click', () => newRace());
+$('again').addEventListener('click', () => {
+  if (!offer) return newRace();
+  const se = profile.season;
+  if (se.over) showSeasonEnd(); else showDraft();
+});
 $('setup').addEventListener('click', openGarage);
 function openGarage() {
   if (updateReady) { location.reload(); return; }
@@ -581,6 +621,93 @@ function openGarage() {
   show('garage');
   if (!attract) startAttract();
 }
+
+// ---------- seasons ----------
+const esc = (t) => String(t).replace(/[<&>]/g, '');
+const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+function tableHtml(se, cutAt = 0, limit = 10) {
+  return SN.standings(se).slice(0, limit).map((r, k) => {
+    const rival = se.roster.find((x) => x.name === r.name);
+    return `<li class="${r.name === profile.driver.name ? 'me' : rival && rival.nemesis ? 'nem' : ''} ${cutAt && k === cutAt - 1 ? 'cut' : ''}"><span>${k + 1}</span><b>${esc(r.name)}${rival && rival.nemesis ? ' ★' : ''}</b><em>${r.pts}</em></li>`;
+  }).join('');
+}
+function seasonResultHtml(rd) {
+  const se = profile.season, pos = SN.standings(se).findIndex((r) => r.name === profile.driver.name) + 1;
+  const verdict = rd.final ? (se.champion ? '<b style="color:#F5C542">CHAMPION!</b>' : `Final round done.`)
+    : rd.made ? `<b style="color:#7FD46A">Through to round ${se.round + 1}</b> (needed top ${rd.cut})` : `<b style="color:#F0646C">Eliminated</b>${rd.place ? ` · needed top ${rd.cut}` : ''}`;
+  return `<p class="small">+${rd.points} points · ${ord(pos)} in the championship · ${verdict}${rd.beatNemesis ? ' · beat the nemesis' : ''}${rd.grudgeBonus ? ` · +$${rd.grudgeBonus} grudge bonus` : ''}</p>`;
+}
+function routeHtml(o, k) {
+  const t = SN.TWISTS[o.twist];
+  return `<button type="button" class="card" data-k="${k}"><span class="tw">${t.label}</span><b>${COURSE_NAME[o.course]}</b>
+    <small>${{ s: 'Short · 3 laps', m: 'Medium · 2 laps', l: 'Long · 1 lap' }[o.size]} · ${{ clear: 'Clear', rain: 'Rain', night: 'Night' }[o.weather]}</small><small>${t.what}</small></button>`;
+}
+function showSeason() {
+  const se = profile.season; if (!se) return openGarage();
+  const nem = se.roster.find((r) => r.nemesis);
+  $('s-round').textContent = `Season · Round ${se.round + 1}/${se.rounds}${se.round === se.rounds - 1 ? ' · FINAL' : ''}`;
+  $('s-nemesis').innerHTML = `<span class="k">NEMESIS</span><b>${esc(nem.name)}</b><i>${esc(nem.title)}</i><small>${SKILLS[nem.skills[0]].label} · ${se.points[nem.name]} pts</small>`;
+  const cut = SN.CUT[se.round];
+  $('s-cut').textContent = se.round === se.rounds - 1 ? 'the final: win it all' : `finish top ${cut} next round or you're out`;
+  $('s-table').innerHTML = tableHtml(se, 0, 5);
+  const perks = Object.entries(se.perks);
+  $('s-perks').innerHTML = perks.length ? perks.map(([id, n]) => `<span class="chip">${SN.PERKS[id].label}${n > 1 ? ' ×' + n : ''}${id === 'borrowed' && se.borrowed ? ': ' + SKILLS[se.borrowed].label : ''}</span>`).join('') : '<span class="small muted">None yet. Make the cut to draft one.</span>';
+  $('s-routes').innerHTML = se.offers.map(routeHtml).join('');
+  show('season');
+}
+$('s-routes').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) newRace(profile.season.offers[+b.dataset.k]); });
+$('s-garage').addEventListener('click', openGarage);
+$('s-retire').addEventListener('click', () => {
+  if (!confirm('Retire from this season? You keep your cash and car; boons are lost. You still earn Fame for the rounds you survived.')) return;
+  profile.season.over = true; showSeasonEnd();
+});
+function startSeason() {
+  profile.season = SN.newSeason(profile, G.rivalRange(profile));
+  G.saveProfile(profile);
+  audio.play('confirm', { volume: 0.7 });
+  showSeason();
+  const nem = profile.season.roster.find((r) => r.nemesis);
+  cutin({ name: nem.name }, nem.title, `"${nem.line}"`, 'nemesis', 2600);
+}
+$('g-go').addEventListener('click', () => (profile.season ? showSeason() : startSeason()));
+function renderSeasonCard() {
+  const se = profile.season;
+  $('g-season').innerHTML = se ? `<div class="seasoncard">Season in progress · <b>Round ${se.round + 1}/${se.rounds}</b> · ${ord(SN.standings(se).findIndex((r) => r.name === profile.driver.name) + 1)} in the championship · ${Object.keys(se.perks).length} boons</div>`
+    : `<div class="seasoncard"><b>${SN.RANKS[SN.rankOf(profile.fame)].label}</b> · ${profile.fame} Fame · ${profile.seasons} seasons · ${profile.titles} titles. Five rounds, a cut line every round, one nemesis.</div>`;
+  $('g-go').textContent = se ? 'Continue season' : 'Start a season';
+}
+function showDraft() {
+  const se = profile.season;
+  if (!se.draft) return showSeason();
+  $('d-cards').innerHTML = se.draft.map((id) => { const pk = SN.PERKS[id], n = se.perks[id] || 0; return `<button type="button" class="card boon" data-id="${id}"><span class="tw">Boon${n ? ` · level ${n + 1}` : ''}</span><b>${pk.label}</b><small>${pk.what}</small></button>`; }).join('');
+  $('d-reroll').textContent = se.rerolls > 0 ? `Reroll (${se.rerolls} left)` : 'No rerolls · rank up for more';
+  $('d-reroll').classList.toggle('off', se.rerolls <= 0);
+  show('draft');
+}
+$('d-cards').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-id]'); if (!b) return;
+  const msg = SN.takePerk(profile.season, b.dataset.id, profile, profile.cars[profile.current]);
+  G.saveProfile(profile); audio.play('skill', { volume: 0.6 });
+  toast(msg || `${SN.PERKS[b.dataset.id].label}!`, 'good');
+  showSeason();
+});
+$('d-reroll').addEventListener('click', () => { if (SN.reroll(profile.season)) { G.saveProfile(profile); showDraft(); } });
+function showSeasonEnd() {
+  const se = profile.season, rw = SN.seasonRewards(se, profile.driver.name);
+  const before = SN.rankOf(profile.fame);
+  profile.fame += rw.fame; profile.cash += rw.cash; profile.seasons++; if (rw.champion) profile.titles++;
+  const after = SN.rankOf(profile.fame);
+  $('e-title').textContent = rw.champion ? 'CHAMPION!' : rw.finished ? `Season over · ${ord(rw.pos)}` : 'Eliminated';
+  $('e-sub').textContent = rw.champion ? `You took the title from ${se.roster.find((r) => r.nemesis).name} and the rest. The roads will remember this.`
+    : rw.finished ? 'You made it to the end. Next time, the title.' : `Out after ${se.results.length} round${se.results.length > 1 ? 's' : ''}. Cash, cars and upgrades are yours to keep; build up and go again.`;
+  $('e-table').innerHTML = tableHtml(se, 0, 5);
+  $('e-rewards').innerHTML = `<div><b>+${rw.fame}</b>Fame</div><div><b>+$${rw.cash}</b>season bonus</div><div><b>${rw.wins}</b>round wins</div><div><b>${SN.RANKS[after].label}</b>${after > before ? 'rank up!' : 'rank'}</div>`;
+  profile.season = null; G.saveProfile(profile);
+  audio.play(rw.champion ? 'win' : rw.finished ? 'finish' : 'lose', { volume: 0.8 });
+  show('send');
+  if (after > before) setTimeout(() => toast(`Rank up: ${SN.RANKS[after].label}! +1 boon reroll per season`, 'good'), 900);
+}
+$('e-done').addEventListener('click', openGarage);
 
 // title: the first tap also unlocks sound (browsers need a tap before audio may play)
 function leaveTitle() {
@@ -599,8 +726,8 @@ function avatar(el, name) { el.textContent = initials(name); el.style.background
 function showMenu() {
   avatar($('m-avatar'), profile.driver.name);
   $('m-name').textContent = profile.driver.name;
-  $('m-stats').textContent = `$${profile.cash.toLocaleString('en-US')} · ${profile.races} races · ${profile.wins} wins`;
-  $('m-play').textContent = profile.races ? 'Continue' : 'Play';
+  $('m-stats').textContent = `${SN.RANKS[SN.rankOf(profile.fame)].label} · $${profile.cash.toLocaleString('en-US')} · ${profile.wins} wins${profile.titles ? ` · ${profile.titles} title${profile.titles > 1 ? 's' : ''}` : ''}`;
+  $('m-play').textContent = profile.season ? 'Continue season' : profile.races ? 'Continue' : 'Play';
   show('menu');
 }
 $('m-play').addEventListener('click', openGarage);

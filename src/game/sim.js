@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (extra nitro charges),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-032006';
-import { CAR_W } from '../lib/models.js?v=20261205-032006';
-import { STEP } from '../lib/courses.js?v=20261205-032006';
+import { rng } from '../lib/rng.js?v=20261205-032935';
+import { CAR_W } from '../lib/models.js?v=20261205-032935';
+import { STEP } from '../lib/courses.js?v=20261205-032935';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -43,7 +43,7 @@ const DRIVE_DRIFT = { rwd: 2, fwd: -1, awd: -2 };      // how willing each layou
 const DRIVE_GRIP = { rwd: 0, fwd: 0.3, awd: 0.8 };     // and how planted it is otherwise
 export const COMPOUND = { soft: { grip: 1.5, wear: 70 }, medium: { grip: 0, wear: 40 }, hard: { grip: -1, wear: 18 } }; // wear: % per race
 
-export function createRace({ path, laps, entrants, weather = 'clear', qualify = true }) {
+export function createRace({ path, laps, entrants, weather = 'clear', qualify = true, reverseGrid = false }) {
   const L = path.length, n = path.n;
   const wet = weather === 'rain';
   // how sharp the road is at each sample: 1 / radius, measured over 4 m, and which way it turns
@@ -79,7 +79,8 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
       rc: 5, ctl: 5, nrv: 5, dft: 4, eng: 5, grip: 5, arm: 5, weight: 1200, drive: 'rwd', aero: 0, compound: 'medium', turbo: 0, skills: [],
       ...e, d: 0, lap: -1, lane: 0, lat: 0, target: 0, v: 0, prevV: 0,
       damage: e.damage || 0, wear: 0, drift: 0, braking: false, nitroT: 0, zoneT: 0, zoneUsed: false, towT: 0, towTime: 0, towNitro: false,
-      nitro: (e.isPlayer ? 2 : 1) + (e.turbo || 0), risk: e.isPlayer ? 1 : 0, riskOn: false,
+      nitro: (e.isPlayer ? 2 : 1) + (e.turbo || 0), risk: (e.isPlayer ? 1 : 0) + (e.extraRisk || 0), riskOn: false,
+      otBend: e.otBend || 0, otStraight: e.otStraight || 0, wearMul: e.wearMul || 1,
       pass: null, defensive: new Map(), heldT: 0, lastTry: -10, lastSkill: -10, finished: false, dnf: false, place: 0,
     })),
   };
@@ -135,6 +136,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
     if (a.riskOn) p += 20 + stat(a, 'nrv');
     if (a.nitroPass) p += NITRO_PASS_BONUS;
     if (wet) p -= 5;
+    p += f * a.otStraight + (1 - f) * a.otBend; // season boons
     if (has(a, 'late_brake') && f < 0.5) { p += 12; if (trigger) skillEvent(a, 'late_brake', b); }
     if (has(a, 'inside_line') && f < 0.5) { p += 5; if (trigger && roomAhead(a.d, ROOM_AHEAD) < SIDE / 2 + 0.02) skillEvent(a, 'inside_line', b); }
     if (has(b, 'wall')) { p -= 12; if (trigger) skillEvent(b, 'wall', a); }
@@ -271,7 +273,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
         r.drift += (want - r.drift) * Math.min(1, dt * 5);
         if (Math.abs(r.drift) < 0.01) r.drift = 0;
         // tires wear with distance, faster when sliding
-        if (race.green) r.wear = Math.min(100, r.wear + r.v * dt / (laps * L) * COMPOUND[r.compound].wear * (1 + Math.abs(r.drift) * 1.5));
+        if (race.green) r.wear = Math.min(100, r.wear + r.v * dt / (laps * L) * COMPOUND[r.compound].wear * r.wearMul * (1 + Math.abs(r.drift) * 1.5));
       }
       r.braking = r.v < r.prevV - 2 * dt;
       r.nitroT -= dt; r.zoneT = Math.max(0, r.zoneT - dt);
@@ -349,6 +351,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
   if (qualify) {
     for (const r of race.racers) r.qualTime = qualifyingLap(r);
     race.racers.sort((a, b) => a.qualTime - b.qualTime);
+    if (reverseGrid) race.racers.reverse();
     race.qualifying = race.racers.map((r) => ({ racer: r, time: r.qualTime }));
   }
   race.racers.forEach((r, k) => {

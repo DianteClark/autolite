@@ -114,6 +114,7 @@
     background: linear-gradient(90deg, #16171F 0 18px, var(--cut) 18px 26px, #16171FEE 26px); border-top: 2px solid var(--cut); border-bottom: 2px solid var(--cut);
     display: flex; flex-direction: column; justify-content: center; padding-left: 40px; transition: transform 0.28s cubic-bezier(.2,.9,.3,1); }
   #cutin.show .slab { transform: translateX(0) skewX(-14deg); }
+  #cutin.nemesis { --cut: #EC4899; } #cutin.nemesis .slab { height: 62px; }
   #cutin.mine { --cut: #F5C542; } #cutin.theirs { --cut: #E5484D; }
   #cut-name { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: var(--cut); transform: skewX(14deg); }
   #cut-title { font-size: 22px; font-weight: 900; font-style: italic; letter-spacing: 1px; text-transform: uppercase; transform: skewX(14deg); }
@@ -169,6 +170,32 @@
   #credits p { margin: 0; line-height: 1.5; font-size: 14px; color: #F2F2F5; }
   .go.alt { background: #23252F; color: #F2F2F5; border: 2px solid #343745; }
   #result-cash { font-size: 20px; font-weight: 800; color: #7FD46A; }
+  /* ---- seasons ---- */
+  .shout { font-style: italic; font-weight: 900; letter-spacing: -0.5px; transform: skewX(-6deg); margin: 0; }
+  .table { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  .table li { display: flex; gap: 10px; padding: 4px 0; border-bottom: 1px solid #343745; align-items: baseline; }
+  .table li span { width: 20px; color: #A3A7B7; font-weight: 700; } .table li b { flex: 1; font-weight: 600; } .table li em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .table li.me { color: #F5C542; } .table li.nem { color: #F0A3D0; } .table li.cut { border-bottom: 2px dashed #E5484D; }
+  .routes { display: flex; flex-direction: column; gap: 10px; }
+  .card { text-align: left; border-radius: 10px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; font: inherit; cursor: pointer; }
+  .card b { font-size: 16px; } .card .tw { font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #5ED3E0; } .card small { color: #A3A7B7; font-size: 13px; }
+  .card.boon { border-color: #F5C54266; background: linear-gradient(135deg, #2b2a22, #23252F 60%); } .card.boon .tw { color: #F5C542; }
+  .card:active { transform: scale(0.98); }
+  .nemcard { position: relative; overflow: hidden; border-radius: 10px; padding: 12px 14px; background: linear-gradient(110deg, #3a1530 0%, #23252F 70%); border: 2px solid #EC489966; }
+  .nemcard .k { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #EC4899; } .nemcard b { display: block; font-size: 20px; font-style: italic; font-weight: 900; }
+  .nemcard i { display: block; color: #F0A3D0; font-size: 13px; } .nemcard small { color: #A3A7B7; font-size: 12px; }
+  .pad { padding: 0 2px; font-weight: 800; }
+  .go.wide { grid-column: 1 / -1; }
+  #g-go { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 16px #16171F; }
+  .chip { display: inline-block; padding: 5px 9px; border-radius: 999px; background: #F5C54222; color: #F5C542; font-size: 12px; font-weight: 700; margin: 0 6px 6px 0; }
+  .rewards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .rewards div { background: #23252F; border-radius: 8px; padding: 10px; text-align: center; font-size: 12px; color: #A3A7B7; }
+  .rewards b { display: block; font-size: 20px; color: #F2F2F5; }
+  .seasoncard { border-radius: 10px; padding: 10px 12px; background: #23252F; border: 2px solid #5ED3E055; font-size: 13px; color: #A3A7B7; } .seasoncard b { color: #F2F2F5; }
+  details#quick summary { cursor: pointer; font-weight: 700; color: #A3A7B7; padding: 6px 2px; }
+  details#quick[open] { display: flex; flex-direction: column; gap: 10px; }
+  #season, #draft, #send { top: calc(12px + env(safe-area-inset-top)); overflow-y: auto; }
+  #draft, #send { top: auto; }
+  #count.banner { font-size: 46px; font-style: italic; letter-spacing: 2px; color: #EC4899; text-shadow: 0 4px 0 #0b0c12, 0 0 24px #EC489988; }
   #q-list { margin: 0; padding: 0; list-style: none; max-height: 46vh; overflow: auto; font-size: 15px; }
   #q-list li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #343745; align-items: baseline; }
   #q-list li span { width: 24px; color: #A3A7B7; font-weight: 700; } #q-list li b { flex: 1; font-weight: 600; }
@@ -238,6 +265,9 @@
     <button type="button" role="tab" data-tab="cars">Cars</button>
   </div>
   <div id="g-rows" class="rows"></div>
+  <div id="g-season"></div>
+  <button id="g-go" class="go big" type="button">Start a season</button>
+  <details id="quick"><summary>Quick race <small class="muted">(no season)</small></summary>
   <div class="grid">
     <label>Course
       <select id="course"><option value="mountain">Mountain pass</option><option value="lake">Lake loop</option><option value="island">Island coast</option><option value="seaside">Seaside highway</option><option value="circuit">Race circuit</option></select>
@@ -249,7 +279,8 @@
       <select id="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="night">Night</option><option value="random">Surprise me</option></select>
     </label>
   </div>
-  <button id="start" class="go" type="button">Race</button>
+  <button id="start" class="go alt" type="button">Quick race</button>
+  </details>
 
 </div>
 
@@ -350,9 +381,38 @@
   <button id="q-go" class="go" type="button">Rolling start</button>
 </div>
 
+<!-- season hub: standings, boons, and the next road -->
+<div id="season" class="sheet panel hidden">
+  <div class="topbar"><button id="s-garage" class="iconbtn" type="button">‹ Garage</button><span class="who" id="s-round"></span></div>
+  <div id="s-nemesis" class="nemcard"></div>
+  <div class="row col"><div class="name">Championship <small class="muted" id="s-cut"></small></div><ol id="s-table" class="table"></ol></div>
+  <div class="row col"><div class="name">Boons</div><div id="s-perks" class="chips"></div></div>
+  <div class="name pad">Choose your next road</div>
+  <div id="s-routes" class="routes"></div>
+  <button id="s-retire" class="link center danger" type="button">Retire from the season</button>
+</div>
+
+<!-- boon draft after a round -->
+<div id="draft" class="sheet panel hidden">
+  <h1 class="shout">Choose a boon</h1>
+  <p class="small muted">It lasts for the rest of this season.</p>
+  <div id="d-cards" class="routes"></div>
+  <button id="d-reroll" class="link center" type="button"></button>
+</div>
+
+<!-- season over -->
+<div id="send" class="sheet panel hidden">
+  <h1 id="e-title" class="shout"></h1>
+  <p id="e-sub"></p>
+  <ol id="e-table" class="table"></ol>
+  <div id="e-rewards" class="rewards"></div>
+  <button id="e-done" class="go" type="button">Back to the garage</button>
+</div>
+
 <div id="results" class="sheet panel hidden">
   <h1 id="result-title"></h1>
   <div id="result-cash"></div>
+  <div id="result-season"></div>
   <ol id="result-list"></ol>
   <div class="grid">
     <button id="setup" class="go alt" type="button">Garage</button>
@@ -361,6 +421,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-032006"></script>
+<script type="module" src="src/race.js?v=20261205-032935"></script>
 </body>
 </html>

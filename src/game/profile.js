@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-032006';
-import * as S from './saves.js?v=20261205-032006';
+import { SKILLS } from './sim.js?v=20261205-032935';
+import * as S from './saves.js?v=20261205-032935';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -42,7 +42,7 @@ export const PRIZE = [300, 220, 160, 120, 90, 70, 50, 40, 30, 20];
 const freshCar = () => ({ eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
 function fresh(name = 'Driver') {
   return {
-    cash: 400, races: 0, wins: 0, podiums: 0,
+    cash: 400, races: 0, wins: 0, podiums: 0, fame: 0, seasons: 0, titles: 0, season: null,
     driver: { name: S.cleanName(name) || 'Driver', rc: 4, ctl: 4, nrv: 4, dft: 3 },
     skills: { owned: [], equipped: [] },
     current: 'hatchback-sports',
@@ -53,6 +53,7 @@ function fresh(name = 'Driver') {
 function upgradeSave(p) {
   p.driver = { dft: 3, ...p.driver };
   p.skills = p.skills || { owned: [], equipped: [] };
+  p.fame = p.fame || 0; p.seasons = p.seasons || 0; p.titles = p.titles || 0; if (p.season === undefined) p.season = null;
   for (const id of Object.keys(p.cars)) p.cars[id] = { ...freshCar(), ...p.cars[id] };
   return p;
 }
@@ -126,8 +127,8 @@ export function toggleSkill(p, id) {
 export { SKILLS };
 
 // After a race: prize money, record, and the damage the car comes back with.
-export function recordRace(p, place, damage, wrecked) {
-  const prize = wrecked ? 0 : PRIZE[place - 1] || 0;
+export function recordRace(p, place, damage, wrecked, mul = 1) {
+  const prize = wrecked ? 0 : Math.round((PRIZE[place - 1] || 0) * mul);
   p.cash += prize; p.races++;
   if (!wrecked && place === 1) p.wins++;
   if (!wrecked && place <= 3) p.podiums++;

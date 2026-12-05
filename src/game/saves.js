@@ -65,11 +65,12 @@ function fromBase32(str) {
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v | 0));
 export function encodeSave(p) {
-  const b = [1]; // format version
+  const b = [2]; // format version (2 added fame and seasons)
   const varint = (n) => { n = Math.max(0, Math.floor(n)); do { let x = n & 127; n = Math.floor(n / 128); if (n) x |= 128; b.push(x); } while (n); };
   const name = new TextEncoder().encode(cleanName(p.driver.name) || 'Driver').slice(0, 24);
   b.push(name.length, ...name);
   varint(p.cash); varint(p.races); varint(p.wins); varint(p.podiums);
+  varint(p.fame || 0); varint(p.seasons || 0); varint(p.titles || 0);
   const d = p.driver;
   b.push(clamp(d.rc, 0, 15) << 4 | clamp(d.ctl, 0, 15), clamp(d.nrv, 0, 15) << 4 | clamp(d.dft, 0, 15));
   b.push(SKILL_IDS.reduce((m, s, i) => m | (p.skills.owned.includes(s) ? 1 << i : 0), 0));
@@ -99,9 +100,11 @@ export function decodeSave(code) {
   let i = 0;
   const next = () => { if (i >= b.length) throw new Error('That code is incomplete.'); return b[i++]; };
   const varint = () => { let n = 0, m = 1, x; do { x = next(); n += (x & 127) * m; m *= 128; } while (x & 128); return n; };
-  if (next() !== 1) throw new Error('That code is from a newer version of the game.');
+  const version = next();
+  if (version < 1 || version > 2) throw new Error('That code is from a newer version of the game.');
   const len = next(), name = new TextDecoder().decode(Uint8Array.from(Array.from({ length: len }, next)));
   const p = { cash: varint(), races: varint(), wins: varint(), podiums: varint(), driver: { name: cleanName(name) || 'Driver' }, skills: { owned: [], equipped: [] }, cars: {} };
+  if (version >= 2) { p.fame = varint(); p.seasons = varint(); p.titles = varint(); }
   let x = next(); p.driver.rc = x >> 4; p.driver.ctl = x & 15;
   x = next(); p.driver.nrv = x >> 4; p.driver.dft = x & 15;
   const owned = next(), equipped = next();

@@ -18,6 +18,23 @@ running behind every menu.
   taps, buying, passes, failed passes, nitro, skills, wrecks and the finish; an engine note
   that follows your speed. On iPhone, the silent switch mutes it.
 
+**Seasons (the roguelite run).** From the garage, *Start a season*: five rounds against the
+same nine rivals, led by a **nemesis** (a named ace with a title, a signature skill, a magenta
+cut-in and lines when they pass you or you pass them). Before each round you pick one of two
+**route cards**: a course plus a twist (Big Purse ×2 prize, Grudge Match: beat the nemesis
+for $250 but they get +1 everything, Reverse Grid, Sprint, Endurance, Storm: rain and double
+points, Midnight Run: night and +50% prize). The final always offers a Grudge Match.
+Points 25-18-15-12-10-8-6-4-2-1. Each round has a **cut**: top 8, then 7, 6, 5; miss it or
+wreck and the season ends. Make it and you **draft a boon** (1 of 3, run-only, some stack):
+Spare Bottle (+1 nitro), Gambler's Spirit (+1 Risk), Late Apex / Full Throttle (+8% overtakes
+in bends / on straights), Tuned Ignition, Sticky Rubber, Roll Cage, Iron Nerves, Ghost Line,
+Tire Whisperer, Crowd Favourite (+40% prize), Pit Crew (repairs), Borrowed Technique (a
+skill for the season). Rivals sharpen a little every round. Cash, cars and upgrades always
+stay with you (the meta progression); boons end with the season. Seasons earn **Fame**
+(rounds survived, wins, finishing, the title) and Fame sets your **rank**: Rookie, Challenger,
+Contender, Ace, Legend; each rank is one boon reroll per season. Quick races (no season)
+are still in the garage. A *FINAL LAP* banner marks the last lap.
+
 **Qualifying and the rolling start** (as in MF Ghost). Before each race every car runs one
 flying lap alone on the same speed model as the race, with a little driver inconsistency
 (less with more Control). The fastest starts at the front. The field then rolls off single
