@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-074647';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-074647';
-import { STEP } from './lib/courses.js?v=20261205-074647';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-074647';
-import { IsoView } from './lib/view.js?v=20261205-074647';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-074647';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-074647';
+import { setSeed, rng } from './lib/rng.js?v=20261205-075222';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-075222';
+import { STEP } from './lib/courses.js?v=20261205-075222';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-075222';
+import { IsoView } from './lib/view.js?v=20261205-075222';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-075222';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-075222';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-074647';
-import * as G from './game/profile.js?v=20261205-074647';
-import * as S from './game/saves.js?v=20261205-074647';
-import * as SN from './game/season.js?v=20261205-074647';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-074647';
-import { createAudio } from './game/audio.js?v=20261205-074647';
+import { createFx } from './game/fx.js?v=20261205-075222';
+import * as G from './game/profile.js?v=20261205-075222';
+import * as S from './game/saves.js?v=20261205-075222';
+import * as SN from './game/season.js?v=20261205-075222';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-075222';
+import { createAudio } from './game/audio.js?v=20261205-075222';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -1408,9 +1408,15 @@ function renderNewName() {
   $('nn-face').innerHTML = portraitSVG(nn.seed, nn.over, 96);
   $('nn-styles').innerHTML = Object.entries(G.ARCHETYPES).map(([id, a]) => `<button type="button" class="card ${nn.style === id ? 'sel' : ''}" data-st="${id}"><b>${a.label}</b><small>${a.what}</small></button>`).join('');
 }
-function showNewName(prefill = '') { $('nn-input').value = prefill; nn.seed = 'look' + Math.random(); nn.over = {}; renderNewName(); show('newname'); }
-$('nn-reroll').addEventListener('click', () => { nn.seed = 'look' + Math.random(); nn.over = {}; renderNewName(); });
-$('nn-gender').addEventListener('click', () => { const l = nnLook(); nn.over = { gender: l.gender === 'f' ? 'm' : 'f' }; renderNewName(); });
+function showNewName(prefill = '') { $('nn-input').value = prefill; nn.seed = 'look' + Math.random(); nn.over = {}; nn.picked = false; renderNewName(); show('newname'); }
+// typing a known name gives the face that name's gender, until the player picks one themselves
+$('nn-input').addEventListener('input', () => {
+  if (nn.picked) return;
+  const g = genderOfName($('nn-input').value); if (!g || nnLook().gender === g) return;
+  nn.over = { ...nn.over, gender: g }; delete nn.over.hairStyle; delete nn.over.extra; renderNewName();
+});
+$('nn-reroll').addEventListener('click', () => { const g = nn.picked ? nnLook().gender : genderOfName($('nn-input').value); nn.seed = 'look' + Math.random(); nn.over = g ? { gender: g } : {}; renderNewName(); });
+$('nn-gender').addEventListener('click', () => { const l = nnLook(); nn.over = { gender: l.gender === 'f' ? 'm' : 'f' }; nn.picked = true; renderNewName(); });
 $('nn-hair').addEventListener('click', () => { const l = nnLook(); nn.over.hairStyle = HAIR_STYLES[(HAIR_STYLES.indexOf(l.hairStyle) + 1) % HAIR_STYLES.length]; renderNewName(); });
 $('nn-extra').addEventListener('click', () => { const l = nnLook(); nn.over.extra = EXTRAS[(EXTRAS.indexOf(l.extra) + 1) % EXTRAS.length]; renderNewName(); });
 $('nn-styles').addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b) { nn.style = b.dataset.st; renderNewName(); } });

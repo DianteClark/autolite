@@ -37,6 +37,13 @@ const SIGNATURE = {
 export const EXTRAS = ['none', 'headband', 'glasses', 'scar', 'earring', 'shades', 'bandage'];
 
 // Look parameters for a seed; `over` lets the player's chosen look override any of them.
+// Common first names, so a player who types their own gets a matching face by default
+const NAMES_F = 'akiko ami aiko asuka ayaka chiaki chika eri hikari hina hitomi kana kaori kasumi kei keiko kumiko mai mako mana mari mayu megumi miki mio misaki mizuki momo nana nao natsuki noriko rei rika risa saki sakura sayaka shiori sumire tomoko yoko yui yuko yumi '
+  + 'alice amy anna ava bella chloe claire ella emma eva grace hannah isabella jade jasmine jess jessica julia kate katie kayla laura lily lisa lucy maria maya mia molly nina olivia rachel rose ruby sara sarah sofia sophie zoe aaliyah destiny jada kiara nia tiana imani',
+  NAMES_M = 'akira bunta daiki go hayato hiro hiroshi ichiro itsuki iori kazuki keisuke kenji koji makoto masa naoki ren ryo ryosuke ryu satoshi shinji shota sho sora soichi taiga takumi takuya tatsuya tomo toshi yamato yuto yusuke yuji wataru '
+  + 'adam alex ben brandon carlos chris daniel david dante diante deandre dre drew eli eric ethan jack jake james jason jay jordan josh kevin kyle leo liam lucas luke malik marcus mason matt max mike nate noah omar ryan sam sean tony tyler will';
+const GUESS = {}; NAMES_F.split(' ').forEach((n) => { GUESS[n] = 'f'; }); NAMES_M.split(' ').forEach((n) => { GUESS[n] = 'm'; });
+export const genderOfName = (name) => GENDER[name] || GUESS[String(name).trim().toLowerCase()] || null;
 export function lookFor(seed, over = {}) {
   const r = rand(hash(seed));
   const p = (a) => a[Math.floor(r() * a.length)];
