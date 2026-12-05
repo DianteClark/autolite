@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-065433';
-import * as S from './saves.js?v=20261205-065433';
+import { SKILLS } from './sim.js?v=20261205-065739';
+import * as S from './saves.js?v=20261205-065739';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -58,7 +58,7 @@ function fresh(name = 'Driver', style = 'balanced', look = null) {
   const car = freshCar(); car.number = 2 + Math.floor(Math.random() * 97);
   return {
     style, look,
-    cash: 400 + A.cash, races: 0, wins: 0, podiums: 0, fame: 0, seasons: 0, titles: 0, season: null, medals: [], daily: '', extraPaints: [],
+    cash: 400 + A.cash, races: 0, wins: 0, podiums: 0, fame: 0, seasons: 0, titles: 0, season: null, medals: [], records: {}, daily: '', extraPaints: [],
     driver: { name: S.cleanName(name) || 'Driver', ...A.stats },
     skills: { owned: A.skill ? [A.skill] : [], equipped: A.skill ? [A.skill] : [] },
     current: 'hatchback-sports',
@@ -70,7 +70,7 @@ function upgradeSave(p) {
   p.driver = { dft: 3, ...p.driver };
   p.skills = p.skills || { owned: [], equipped: [] };
   p.fame = p.fame || 0; p.seasons = p.seasons || 0; p.titles = p.titles || 0; if (p.season === undefined) p.season = null;
-  p.medals = p.medals || []; p.daily = p.daily || ''; p.extraPaints = p.extraPaints || [];
+  p.medals = p.medals || []; p.records = p.records || {}; p.daily = p.daily || ''; p.extraPaints = p.extraPaints || [];
   if (p.season && !p.season.map) p.season = null; // seasons from before the season map can't continue
   if (p.season) for (const id of Object.keys(p.season.perks)) if (id === 'bottle') { p.season.perks.launch = p.season.perks.bottle; delete p.season.perks.bottle; }
   for (const id of Object.keys(p.cars)) p.cars[id] = { ...freshCar(), ...p.cars[id] };

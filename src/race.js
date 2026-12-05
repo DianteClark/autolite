@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-065433';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-065433';
-import { STEP } from './lib/courses.js?v=20261205-065433';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-065433';
-import { IsoView } from './lib/view.js?v=20261205-065433';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-065433';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-065433';
+import { setSeed, rng } from './lib/rng.js?v=20261205-065739';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-065739';
+import { STEP } from './lib/courses.js?v=20261205-065739';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-065739';
+import { IsoView } from './lib/view.js?v=20261205-065739';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-065739';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-065739';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-065433';
-import * as G from './game/profile.js?v=20261205-065433';
-import * as S from './game/saves.js?v=20261205-065433';
-import * as SN from './game/season.js?v=20261205-065433';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-065433';
-import { createAudio } from './game/audio.js?v=20261205-065433';
+import { createFx } from './game/fx.js?v=20261205-065739';
+import * as G from './game/profile.js?v=20261205-065739';
+import * as S from './game/saves.js?v=20261205-065739';
+import * as SN from './game/season.js?v=20261205-065739';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-065739';
+import { createAudio } from './game/audio.js?v=20261205-065739';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -383,7 +383,7 @@ function hud(dt) {
     setTimeout(() => { setClass('count', 'hidden', true); setClass('count', 'banner', false); }, 1600);
     audio.beep(880, 0.1, 0.25); setTimeout(() => audio.beep(1320, 0.25, 0.25), 140);
   }
-  setText('lap', `Lap ${Math.min(laps, Math.max(1, player.lap + 1))}/${laps}`);
+  setText('lap', `Lap ${Math.min(laps, Math.max(1, player.lap + 1))}/${laps}${race.green && !player.finished && player.lap >= 0 ? ' · ' + lapFmt(race.clock - player.stats.lapStart).slice(0, -1) : ''}`);
   const tags = [Math.abs(player.drift) > 0.12 ? 'drift' : '', player.towT > 0 ? 'slipstream' : '', player.zoneT > 0 ? 'ZONE' : ''].filter(Boolean);
   setText('speed', `${speedText(player.v)}${tags.length ? ' · ' + tags.join(' · ') : ''}`);
   drawStrip();
@@ -534,7 +534,7 @@ function handleEvents() {
     if (e.type === 'green') {
       $('count').textContent = 'GO!'; setClass('count', 'roll', false);
       setTimeout(() => setClass('count', 'hidden', true), 900);
-      audio.beep(1320, 0.35, 0.3); buzz(30);
+      audio.beep(1320, 0.35, 0.3); buzz(30); audio.cheer(2.6, 0.14);
       say(pick(['And they\'re off!', 'Green flag! Here we go!', 'The last car crosses: GO GO GO!']), true);
       continue;
     }
@@ -592,6 +592,7 @@ function handleEvents() {
     } else if (e.type === 'passed' && involvesMe) {
       toast(e.a.isPlayer ? `Passed ${e.b.name}!` : `${e.a.name} got past you`, e.a.isPlayer ? 'good' : 'bad');
       if (seasonRace()) SN.remember(profile.season, e.a.isPlayer ? e.b.name : e.a.name, e.a.isPlayer ? 'iPassed' : 'passedMe');
+      if (e.a.isPlayer || e.b.isPlayer) audio.whoosh(e.a.isPlayer ? 0.4 : 0.25);
       if (e.a.isPlayer) {
         buzz(25); audio.play('pass', { volume: 0.6 });
         // combos: passes in quick succession build a combo worth cash at the end
@@ -630,7 +631,8 @@ function handleEvents() {
       say(player.place === 1 ? `${player.name} WINS IT!` : `${player.name} home in P${player.place}.`, true);
       if (player.place === 1) hiMoment(5, player, race.finishOrder[1] || null, 'the win');
       toast(player.place === 1 ? 'You win!' : `Finished P${player.place}`, 'good');
-      audio.play(player.place === 1 ? 'win' : player.place <= 3 ? 'finish' : 'lose', { volume: 0.8 }); audio.engineOff();
+      audio.play(player.place === 1 ? 'win' : player.place <= 3 ? 'finish' : 'lose', { volume: 0.8 }); audio.engineOff(); audio.screech(0);
+      if (player.place <= 3) audio.cheer(3.2, 0.2);
       setTimeout(endRace, 1800);
     }
   }
@@ -748,7 +750,9 @@ function show(id) {
   if (id === 'garage') { renderGarage(); renderSeasonCard(); $('g-name').textContent = profile.driver.name; }
   measure();
 }
-let finalLapShown = false, nemesisMoments = 0;
+let finalLapShown = false, nemesisMoments = 0, raceSize = 'm';
+const recordKey = () => `${courseType}-${raceSize}`;
+const lapFmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 let phase = 'attract', attractBusy = false, courseType = 'mountain';
 const COURSE_NAME = { mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit', snow: 'Snow pass', desert: 'Desert canyon', city: 'City expressway' };
 async function startAttract() {
@@ -766,7 +770,7 @@ async function startAttract() {
   moment = null; setCam('follow');
   const g = looks.get(star).group;
   view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom() * 0.85; view.jump();
-  fx.setWeather(weather, g.position);
+  fx.setWeather(weather, g.position); fx.setParticles(path.style === 'snow' ? 'snow' : path.style === 'desert' ? 'dust' : null, g.position);
   attractBusy = false; measure();
 }
 const seasonRace = () => !!(offer && !offer.daily && !offer.duel && profile.season);
@@ -789,8 +793,8 @@ async function newRace(route = null) {
   const w = route ? route.weather : $('weather').value;
   weather = w === 'random' ? pick(['clear', 'clear', 'rain', 'night', 'dusk']) : w;
   applyWeather(weather);
-  courseType = route ? route.course : $('course').value;
-  await buildCourse(courseType, route ? route.size : $('size').value);
+  courseType = route ? route.course : $('course').value; raceSize = route ? route.size : $('size').value;
+  await buildCourse(courseType, raceSize);
   if (route && route.duel) { await buildField(false, [route.rival], false, route); laps = 1; race.laps = 1; }
   else if (route && route.daily) { setSeed(route.seed + 1); await buildField(); }
   else if (route) await buildField(false, SN.roundRivals(profile.season, route), route.twist === 'reverse');
@@ -801,7 +805,7 @@ async function newRace(route = null) {
   setCam('follow');
   const g = looks.get(player).group;
   view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom(); view.jump();
-  fx.setWeather(weather, g.position);
+  fx.setWeather(weather, g.position); fx.setParticles(path.style === 'snow' ? 'snow' : path.style === 'desert' ? 'dust' : null, g.position);
   setClass('loading', 'hidden', true);
   playerRing.visible = true;
   // qualifying results: the order everyone rolls out in
@@ -817,7 +821,7 @@ async function newRace(route = null) {
   const pole = race.qualifying[0].time, fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   $('q-list').innerHTML = race.qualifying.map(({ racer, time }, k) => `<li class="${racer.isPlayer ? 'me' : ''} ${k === 0 ? 'pole' : ''}"><span>${k + 1}</span><b><i class="face-sm">${face(racer.name, 24)}</i>${racer.isPlayer ? racer.name + ' (you)' : racer.name}${racer.persona && !racer.isPlayer ? `<span class="persona">${SN.PERSONAS[racer.persona].label}</span>` : ''}</b><em>${k === 0 ? fmt(time) + ' · pole' : '+' + (time - pole).toFixed(2)}</em></li>`).join('');
   const reverse = offer && offer.twist === 'reverse';
-  $('q-sub').textContent = `${offer && offer.daily ? `Daily challenge · ${SN.TWISTS[offer.twist].label} · ` : offer ? `Round ${profile.season.round + 1}/${SN.ROUNDS} · ${SN.TWISTS[offer.twist].label} · ` : ''}${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + (weather === 'rain' ? 'rain' : 'night') : ''}. ${reverse ? 'Reverse grid: fastest at the back.' : 'Fastest lap starts at the front.'} You start P${player.grid}.`;
+  $('q-sub').textContent = `${offer && offer.daily ? `Daily challenge · ${SN.TWISTS[offer.twist].label} · ` : offer ? `Round ${profile.season.round + 1}/${SN.ROUNDS} · ${SN.TWISTS[offer.twist].label} · ` : ''}${COURSE_NAME[courseType] || 'Course'} · ${Math.round(path.length)} m · ${laps} lap${laps > 1 ? 's' : ''}${weather !== 'clear' ? ' · ' + (weather === 'rain' ? 'rain' : 'night') : ''}. ${reverse ? 'Reverse grid: fastest at the back.' : 'Fastest lap starts at the front.'} You start P${player.grid}.${profile.records[recordKey()] ? ` Your record here: ${lapFmt(profile.records[recordKey()])}.` : ''}`;
   phase = 'quali'; show('quali'); setClass('minimap', 'hidden', true);
   audio.play('confirm', { volume: 0.5 });
   // the nemesis introduces themselves
@@ -834,7 +838,7 @@ $('q-go').addEventListener('click', () => {
   phase = 'race'; setClass('minimap', 'hidden', false);
   $('count').innerHTML = 'ROLLING START<small>No passing until the last car crosses the line</small>';
   setClass('count', 'roll', true); setClass('count', 'hidden', false);
-  audio.music('race'); audio.engineOn();
+  audio.music(offer && offer.duel ? 'duel' : weather === 'night' || weather === 'dusk' ? 'night' : rng() < 0.5 ? 'race' : 'race2'); audio.engineOn();
   if (weather !== 'clear') toast(weather === 'rain' ? 'Rain: less grip for everyone' : 'Night race', 'good');
 });
 function endRace() {
@@ -863,6 +867,12 @@ function endRace() {
     // beat a nemesis: their paint is yours
     if (beatNemesis && nem.style.paint && !profile.extraPaints.includes(nem.style.paint) && !G.PAINTS.includes(nem.style.paint)) { profile.extraPaints.push(nem.style.paint); round.paintUnlocked = true; }
   }
+  // track records: your best lap on this course and length
+  let recordNote = '';
+  if (!player.dnf && ps.bestLap < Infinity && !(offer && offer.duel)) {
+    const old = profile.records[recordKey()];
+    if (!old || ps.bestLap < old) { profile.records[recordKey()] = +ps.bestLap.toFixed(3); recordNote = old ? `New track record: ${lapFmt(ps.bestLap)} (was ${lapFmt(old)})` : `First lap time set: ${lapFmt(ps.bestLap)}`; }
+  }
   let dailyNote = '';
   if (offer && offer.daily && profile.daily !== offer.date) {
     profile.daily = offer.date;
@@ -879,6 +889,7 @@ function endRace() {
   $('result-medals').innerHTML = [
     bonus ? `<div class="medal"><i>💰</i><span>Race bonus +$${bonus}${stats.comboCash ? ` (combos $${stats.comboCash})` : ''}${fastest ? ' (fastest lap $50)' : ''}</span></div>` : '',
     dailyNote ? `<div class="medal"><i>📅</i><span>${dailyNote}</span></div>` : '',
+    recordNote ? `<div class="medal"><i>⏱</i><span>${recordNote}</span></div>` : '',
     round && round.contractNote ? `<div class="medal"><i>📝</i><span>${round.contractNote}</span></div>` : '',
     round && round.paintUnlocked ? `<div class="medal"><i>🎨</i><span>Nemesis paint unlocked: <b style="color:${nem.style.paint}">■</b> ${nem.name}'s colour is in your Style tab</span></div>` : '',
     ...medals.map((id) => `<div class="medal"><i>🏅</i><span><b>${G.MEDALS[id].label}</b> · ${G.MEDALS[id].what} · +$${G.MEDALS[id].cash}</span></div>`),
@@ -1491,7 +1502,8 @@ function loop(now) {
   } else if (race && phase !== 'attract' && phase !== 'loading' && (phase !== 'replay' || replay)) {
     if (phase === 'replay') stepReplay(real);
     else if ((phase === 'race' || phase === 'done') && dt > 0) { race.step(dt); handleEvents(); stormCheck(); if (phase === 'race') recordFrame(); }
-    if (phase === 'race' && !player.finished && !player.dnf) audio.engineUpdate(player.v, player.surgeT > 0 || player.pushT > 0);
+    if (phase === 'race' && !player.finished && !player.dnf) { audio.engineUpdate(player.v, player.surgeT > 0 || player.pushT > 0); audio.screech(Math.abs(player.drift) > 0.12 && player.v > 5 ? Math.min(1, Math.abs(player.drift) * 2) : 0); }
+    else audio.screech(0);
     if (phase !== 'replay') race.racers.forEach(placeCar);
     const pg = looks.get(player).group;
     playerRing.position.set(pg.position.x, roadY(player.d) + 0.03, pg.position.z);

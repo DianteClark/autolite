@@ -16,6 +16,21 @@ const SONGS = {
     bpm: 128, chords: [[50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55]], bass: [38, 34, 41, 36],
     lead: null, drums: 'four', intro: 2,
   },
+  race2: { // brighter: Am – G – F – E, with a hook
+    bpm: 132, chords: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 56, 59]], bass: [45, 43, 41, 40],
+    lead: [81, null, 79, null, 76, null, 79, 81, null, 84, null, 83, 81, null, 79, null, 77, null, 76, null, 74, null, 76, 77, null, 80, null, 79, 76, null, null, null],
+    drums: 'four', intro: 4,
+  },
+  night: { // night roads: Fm – Db – Ab – Eb, smoky lead
+    bpm: 112, chords: [[53, 56, 60], [49, 53, 56], [56, 60, 63], [51, 55, 58]], bass: [41, 37, 44, 39],
+    lead: [72, null, null, 75, null, 72, 70, null, 68, null, null, 70, null, 72, null, null, 75, null, 77, null, 75, null, 72, null, 70, null, 68, null, 67, null, null, null],
+    drums: 'four', intro: 2,
+  },
+  duel: { // one on one: Em – C – D – B, fast and tense
+    bpm: 144, chords: [[52, 55, 59], [48, 52, 55], [50, 54, 57], [47, 51, 54]], bass: [40, 36, 38, 35],
+    lead: [76, 79, 83, null, 81, 79, 76, null, 76, 79, 84, null, 83, 81, 79, null, 74, 78, 81, null, 79, 78, 74, null, 75, 78, 83, null, 81, 78, 75, null],
+    drums: 'four', intro: 1,
+  },
 };
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -93,6 +108,37 @@ export function createAudio() {
     engine.g.gain.setTargetAtTime(0.05 + Math.min(0.07, speed * 0.003), t, 0.1);
   }
 
+  // ---- racing noises, synthesized: tire screech, pass whoosh, crowd ----
+  let noiseBuf = null, screechNode = null;
+  const noiseBuffer = () => { if (noiseBuf) return noiseBuf; noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return noiseBuf; };
+  function screech(level) { // 0..1, while the player's car is sliding
+    if (!ctx) return;
+    if (!screechNode && level > 0) {
+      const src = ctx.createBufferSource(); src.buffer = noiseBuffer(); src.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 6;
+      const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(sfxBus); src.start();
+      screechNode = { src, f, g };
+    }
+    if (screechNode) {
+      const t = ctx.currentTime; screechNode.g.gain.setTargetAtTime(level * 0.09, t, 0.06); screechNode.f.frequency.setTargetAtTime(1900 + level * 900, t, 0.1);
+      if (level <= 0 && screechNode.g.gain.value < 0.002) { screechNode.src.stop(); screechNode = null; }
+    }
+  }
+  function whoosh(vol = 0.35) {
+    if (!ctx) return;
+    const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noiseBuffer();
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3000, t + 0.25); f.frequency.exponentialRampToValueAtTime(600, t + 0.55);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.2); g.gain.linearRampToValueAtTime(0, t + 0.6);
+    src.connect(f); f.connect(g); g.connect(sfxBus); src.start(t); src.stop(t + 0.65);
+  }
+  function cheer(secs = 2.2, vol = 0.18) { // a crowd: filtered noise that swells and wobbles
+    if (!ctx) return;
+    const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noiseBuffer(); src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.7;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.4); g.gain.setValueAtTime(vol, t + secs - 0.8); g.gain.linearRampToValueAtTime(0, t + secs);
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.5; lg.gain.value = vol * 0.35; lfo.connect(lg); lg.connect(g.gain); lfo.start(t); lfo.stop(t + secs);
+    src.connect(f); f.connect(g); g.connect(sfxBus); src.start(t); src.stop(t + secs);
+  }
   // ---- music ----
   function music(name) {
     if (songName === name) return;
@@ -155,9 +201,8 @@ export function createAudio() {
     if (snare) { noise(t, 0.18, 0.22, 'bandpass', 1800).connect(verb); }
     if (i % 2 === 0 || style === 'four') noise(t, 0.04, style === 'four' ? 0.05 : 0.04, 'highpass', 7000);
   }
-  let noiseBuf = null;
   function noise(t, len, vol, type, freq) {
-    if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    noiseBuffer();
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
@@ -167,5 +212,5 @@ export function createAudio() {
 
   // pause everything while the page is hidden (phone locked, app switched)
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
-  return { unlock, play, beep, music, setVolumes, engineOn, engineOff, engineUpdate, get unlocked() { return !!ctx; } };
+  return { unlock, play, beep, music, setVolumes, engineOn, engineOff, engineUpdate, screech, whoosh, cheer, get unlocked() { return !!ctx; } };
 }

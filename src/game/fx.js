@@ -1,7 +1,7 @@
 // Little effects: tire smoke and skid marks when drifting, sparks on contact, brake lights,
 // headlights at night, and rain. Everything is pooled, so a busy race allocates nothing.
 import * as THREE from 'three';
-import { glowTexture } from './style.js?v=20261205-065433';
+import { glowTexture } from './style.js?v=20261205-065739';
 
 const SMOKE = 90, SKIDS = 700, SPARKS = 240, RAIN = 700;
 
@@ -63,6 +63,21 @@ export function createFx(scene) {
   let rainSize = 40;
   function seedRain(cx, cz) {
     for (let i = 0; i < RAIN; i++) { const x = cx + (Math.random() - 0.5) * 2 * rainSize, z = cz + (Math.random() - 0.5) * 2 * rainSize, y = Math.random() * 14; rp.set([x, y, z, x + 0.15, y + 0.9, z + 0.1], i * 6); }
+  }
+
+  // ---- snowfall (the snow pass) and drifting dust motes (the desert): slow points around the focus ----
+  const FLAKES = 500, flakeGeo = new THREE.BufferGeometry(), fp = new Float32Array(FLAKES * 3);
+  flakeGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3));
+  const flakes = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false }));
+  flakes.frustumCulled = false; flakes.visible = false; scene.add(flakes);
+  let flakeFall = 2;
+  function setParticles(kind, focus) {
+    flakes.visible = !!kind;
+    if (!kind) return;
+    flakes.material.color.setHex(kind === 'snow' ? 0xffffff : 0xf0d0a0); flakes.material.size = kind === 'snow' ? 3 : 2; flakes.material.opacity = kind === 'snow' ? 0.85 : 0.5;
+    flakeFall = kind === 'snow' ? 2.2 : 0.25;
+    for (let i = 0; i < FLAKES; i++) fp.set([focus.x + (Math.random() - 0.5) * 80, focus.y + Math.random() * 14, focus.z + (Math.random() - 0.5) * 80], i * 3);
+    flakeGeo.attributes.position.needsUpdate = true;
   }
 
   // ---- per-car lights ----
@@ -153,6 +168,15 @@ export function createFx(scene) {
       }
       rainGeo.attributes.position.needsUpdate = true;
     }
+    if (flakes.visible) {
+      const R = Math.max(25, viewSize * 0.7), tt = performance.now() / 1000;
+      for (let i = 0; i < FLAKES; i++) {
+        const o = i * 3;
+        fp[o + 1] -= flakeFall * dt * (0.7 + (i % 5) * 0.12); fp[o] += Math.sin(tt * 0.9 + i) * dt * 0.6; fp[o + 2] += Math.cos(tt * 0.7 + i * 1.3) * dt * 0.4;
+        if (fp[o + 1] < y - 1 || Math.abs(fp[o] - focus.x) > R || Math.abs(fp[o + 2] - focus.z) > R) fp.set([focus.x + (Math.random() - 0.5) * 2 * R, y + 6 + Math.random() * 8, focus.z + (Math.random() - 0.5) * 2 * R], o);
+      }
+      flakeGeo.attributes.position.needsUpdate = true;
+    }
   }
-  return { attachLights, update, sparks, puff, setWeather, setSurface, clear, tmp2 };
+  return { attachLights, update, sparks, puff, setWeather, setSurface, setParticles, clear, tmp2 };
 }
