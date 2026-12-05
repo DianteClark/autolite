@@ -1,7 +1,7 @@
 <html><head><script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script></head>
 <body style="margin:0;background:#2a2c35"><script type="module">
 import * as THREE from 'three';
-import { makeCar } from './src/game/style.js';
+import { makeCar } from './src/game/style.js?v=20261205-064435';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(1200, 700); document.body.appendChild(r.domElement);
 const sc = new THREE.Scene(); sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; sc.background = new THREE.Color(0x30323c);

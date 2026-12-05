@@ -1,10 +1,10 @@
-import * as P from './portrait.js';
+import * as P from './portrait.js?v=20261205-064435';
 // Save slots and transfer codes. Several named profiles live in the browser's localStorage;
 // any of them can be turned into a transfer code (letters and digits in groups of five) that
 // holds the whole save, works offline, and can be typed or pasted back in on another device.
 
 const STORE = 'autolite.saves.v2', OLD = 'autolite.profile.v1', SETTINGS = 'autolite.settings';
-const CAR_IDS = ['hatchback-sports', 'sedan-sports', 'race', 'race-future'];
+const CAR_IDS = ['hatchback-sports', 'sedan-sports', 'race', 'race-future', 'sedan', 'taxi', 'suv-luxury', 'formula'];
 const SKILL_IDS = ['late_brake', 'inside_line', 'wall', 'slip_master', 'drift_king', 'zone'];
 const PAINTS = ['stock', '#e5484d', '#f08a3c', '#f5c542', '#7fd46a', '#3ec7c2', '#3b82f6', '#8b5cf6', '#ec4899', '#f2f2f5', '#2a2c35'];
 const GLOWS = ['#5ed3e0', '#ec4899', '#7fd46a', '#f5c542'];

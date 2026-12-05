@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js';
-import { CAR_W, CLASSES } from './lib/models.js';
-import { STEP } from './lib/courses.js';
-import { buildWorld, disposeGroup } from './lib/world.js';
-import { IsoView } from './lib/view.js';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js';
-import { makeCar, glowTexture, FINISHES } from './game/style.js';
+import { setSeed, rng } from './lib/rng.js?v=20261205-064435';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-064435';
+import { STEP } from './lib/courses.js?v=20261205-064435';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-064435';
+import { IsoView } from './lib/view.js?v=20261205-064435';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-064435';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-064435';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js';
-import * as G from './game/profile.js';
-import * as S from './game/saves.js';
-import * as SN from './game/season.js';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js';
-import { createAudio } from './game/audio.js';
+import { createFx } from './game/fx.js?v=20261205-064435';
+import * as G from './game/profile.js?v=20261205-064435';
+import * as S from './game/saves.js?v=20261205-064435';
+import * as SN from './game/season.js?v=20261205-064435';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-064435';
+import { createAudio } from './game/audio.js?v=20261205-064435';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -25,9 +25,8 @@ let seed = Number(params.get('seed')) || (Date.now() % 100000);
 
 const FIELD = 10; // racers including the player
 const LAPS = { s: 3, m: 2, l: 1, xl: 1 };
-const NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral'];
-// What the rival cars are: drive layout and weight for each model in the Sport class.
-const RIVAL_CARS = { 'race': ['rwd', 900], 'race-future': ['awd', 1000], 'sedan-sports': ['rwd', 1350], 'hatchback-sports': ['fwd', 1050] };
+// What the rival cars are: drive layout and weight for each model.
+const RIVAL_CARS = { 'race': ['rwd', 900], 'race-future': ['awd', 1000], 'sedan-sports': ['rwd', 1350], 'hatchback-sports': ['fwd', 1050], 'suv-luxury': ['awd', 1600], 'taxi': ['fwd', 1300], 'racer-blue': ['rwd', 850], 'racer-yellow': ['rwd', 850] };
 let profile = G.loadProfile(); // null until a profile exists
 const settings = S.loadSettings();
 const audio = createAudio();
@@ -129,8 +128,8 @@ async function buildField(rivalsOnly = false, roster = null, reverseGrid = false
   for (const dot of stripDots.values()) dot.remove();
   stripDots.clear();
   fx.clear();
-  const pool = CLASSES.sport, skillIds = Object.keys(SKILLS);
-  const names = [...NAMES].sort(() => rng() - 0.5);
+  const pool = [...CLASSES.sport, ...CLASSES.sport, ['car', 'suv-luxury'], ['car', 'taxi'], ['race', 'racer-blue'], ['race', 'racer-yellow']], skillIds = Object.keys(SKILLS);
+  const names = [...SN.RIVAL_NAMES].sort(() => rng() - 0.5).filter((n) => !profile || n !== profile.driver.name);
   const [lo, hi] = profile ? G.rivalRange(profile) : [4, 7];
   const roll = () => lo + Math.floor(rng() * (hi - lo + 1));
   const entrants = [];
@@ -714,7 +713,7 @@ async function showPreview() {
   const id = profile.current, style = G.carStyle(profile), key = id + JSON.stringify(style);
   if (pv.key === key) return;
   pv.key = key;
-  const car = await makeCar(G.CARS[id].kit, id, style);
+  const car = await makeCar(...G.modelOf(id), style);
   if (pv.key !== key) return; // a newer change arrived while loading
   if (pv.car) pv.scene.remove(pv.car.group);
   car.group.scale.setScalar(1.6 / car.width);

@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js';
-import { SKILLS } from './sim.js';
+import { rng } from '../lib/rng.js?v=20261205-064435';
+import { SKILLS } from './sim.js?v=20261205-064435';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -25,9 +25,15 @@ export const NEMESES = [
   { name: 'Mika', title: 'Slipstream Witch', skill: 'slip_master', line: "Thanks for the tow. I'll take it from here.", paint: '#ec4899' },
   { name: 'Takeshi', title: 'Lord of the Inside Line', skill: 'inside_line', line: 'There is always a gap. I find it.', paint: '#f08a3c' },
   { name: 'Yuna', title: 'The Zone Queen', skill: 'zone', line: 'On the last lap, I stop being human.', paint: '#3ec7c2' },
+  { name: 'Haruki', title: 'The Midnight Comet', skill: 'zone', line: 'Blink and I\'m gone. Everyone blinks.', paint: '#2a2c35' },
+  { name: 'Akane', title: 'Queen of the Rain', skill: 'wall', line: 'When the road gets wet, the weak fall away.', paint: '#e5484d' },
+  { name: 'Jin', title: 'The Quiet Storm', skill: 'inside_line', line: '...', paint: '#3b82f6' },
+  { name: 'Luna', title: 'Moonlight Drifter', skill: 'drift_king', line: 'Sideways is the only way I know.', paint: '#f2f2f5' },
 ];
-const RIVAL_NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral'];
-const RIVAL_MODELS = [['car', 'race', 'rwd', 900], ['car', 'race-future', 'awd', 1000], ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050]];
+export const RIVAL_NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral',
+  'Hana', 'Rin', 'Emi', 'Ivy', 'Sasha', 'Daichi', 'Haru', 'Dex', 'Rocco', 'Vince', 'Kenta', 'Marco'];
+const RIVAL_MODELS = [['car', 'race', 'rwd', 900], ['car', 'race-future', 'awd', 1000], ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050],
+  ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050], ['car', 'suv-luxury', 'awd', 1600], ['car', 'taxi', 'fwd', 1300], ['race', 'racer-blue', 'rwd', 850], ['race', 'racer-yellow', 'rwd', 850]];
 const PAINTS = ['#e5484d', '#f08a3c', '#f5c542', '#7fd46a', '#3ec7c2', '#3b82f6', '#8b5cf6', '#ec4899'];
 
 // Boons: run-only perks drafted after each round. `max` is how many times one can stack.

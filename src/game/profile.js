@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js';
-import * as S from './saves.js';
+import { SKILLS } from './sim.js?v=20261205-064435';
+import * as S from './saves.js?v=20261205-064435';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -12,7 +12,12 @@ export const CARS = {
   'sedan-sports': { kit: 'car', label: 'Sports sedan', price: 700, eng: 6, grip: 5, arm: 6, weight: 1350, drive: 'rwd', blurb: 'Rear-drive all-rounder that can take a hit and loves to slide.' },
   'race': { kit: 'car', label: 'Race car', price: 1400, eng: 7, grip: 7, arm: 3, weight: 900, drive: 'rwd', blurb: 'Featherweight and sharp. Fragile in a scrap.' },
   'race-future': { kit: 'car', label: 'Prototype', price: 2400, eng: 9, grip: 6, arm: 3, weight: 1000, drive: 'awd', blurb: 'All-wheel-drive rocket. Grips instead of sliding.' },
+  'sedan': { kit: 'car', label: 'Family sedan', price: 250, eng: 3, grip: 4, arm: 6, weight: 1250, drive: 'rwd', blurb: 'Your uncle\'s old saloon. Rear-drive, slow, and secretly a great drifter.' },
+  'taxi': { kit: 'car', label: 'Street cab', price: 450, eng: 4, grip: 4, arm: 8, weight: 1300, drive: 'fwd', blurb: 'Built to survive the city. Shrugs off contact others would wreck on.' },
+  'suv-luxury': { kit: 'car', label: 'Rally SUV', price: 1100, eng: 6, grip: 5, arm: 8, weight: 1600, drive: 'awd', blurb: 'Heavy all-wheel-drive bruiser. Slow up hills, unstoppable in the rain.' },
+  'formula': { kit: 'race', model: 'racer-red', label: 'Formula', price: 4200, eng: 9, grip: 9, arm: 1, weight: 700, drive: 'rwd', blurb: 'An open-wheel missile. Untouchable on grip, made of paper.' },
 };
+export const modelOf = (id) => [CARS[id].kit, CARS[id].model || id];
 export const DRIVE_LABEL = { fwd: 'Front-drive', rwd: 'Rear-drive', awd: 'All-wheel drive' };
 export const CAR_PARTS = [
   { key: 'eng', label: 'Engine', what: 'Top speed and acceleration; overtakes on straights' },
@@ -96,7 +101,7 @@ export function carStyle(p, id = p.current) {
 export function playerEntrant(p) {
   const c = p.cars[p.current];
   return {
-    name: p.driver.name, isPlayer: true, model: [CARS[p.current].kit, p.current], ...p.driver, ...carStats(p),
+    name: p.driver.name, isPlayer: true, model: modelOf(p.current), ...p.driver, ...carStats(p),
     weight: carWeight(p), drive: CARS[p.current].drive, aero: c.aero, compound: c.compound, turbo: c.turbo,
     skills: [...p.skills.equipped], damage: c.damage, style: carStyle(p),
   };
