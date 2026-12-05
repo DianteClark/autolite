@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-075549';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-075549';
-import { STEP } from './lib/courses.js?v=20261205-075549';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-075549';
-import { IsoView } from './lib/view.js?v=20261205-075549';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-075549';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-075549';
+import { setSeed, rng } from './lib/rng.js?v=20261205-075943';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-075943';
+import { STEP } from './lib/courses.js?v=20261205-075943';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-075943';
+import { IsoView } from './lib/view.js?v=20261205-075943';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-075943';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-075943';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-075549';
-import * as G from './game/profile.js?v=20261205-075549';
-import * as S from './game/saves.js?v=20261205-075549';
-import * as SN from './game/season.js?v=20261205-075549';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-075549';
-import { createAudio } from './game/audio.js?v=20261205-075549';
+import { createFx } from './game/fx.js?v=20261205-075943';
+import * as G from './game/profile.js?v=20261205-075943';
+import * as S from './game/saves.js?v=20261205-075943';
+import * as SN from './game/season.js?v=20261205-075943';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-075943';
+import { createAudio } from './game/audio.js?v=20261205-075943';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -104,6 +104,23 @@ const flameGeo = new THREE.ConeGeometry(0.22, 0.9, 8).rotateX(-Math.PI / 2).tran
 const flameMat = new THREE.MeshBasicMaterial({ color: 0x5ed3e0, transparent: true, opacity: 0.85 });
 
 // ---------- course ----------
+// City blocks between the camera and the road would hide the race: once the camera's angle is
+// known, drop tall buildings that stand on the camera's side of the road, close to it.
+function declutter() {
+  const dx = view.dir.x, dz = view.dir.z, dl = Math.hypot(dx, dz) || 1, m4 = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  world.group.traverse((o) => {
+    if (!o.isInstancedMesh || !/^city\/building/.test(o.name)) return;
+    const reach = o.name.includes('skyscraper') ? 26 : 15;
+    for (let k = 0; k < o.count; k++) {
+      o.getMatrixAt(k, m4); p.setFromMatrixPosition(m4);
+      let best = Infinity, bi = 0;
+      for (let i = 0; i < path.n; i += 8) { const d = (path.px[i] - p.x) ** 2 + (path.pz[i] - p.z) ** 2; if (d < best) { best = d; bi = i; } }
+      const vx = p.x - path.px[bi], vz = p.z - path.pz[bi], d = Math.sqrt(best);
+      if (d < reach && (vx * dx + vz * dz) / dl > d * 0.3) o.setMatrixAt(k, zero);
+    }
+    o.instanceMatrix.needsUpdate = true;
+  });
+}
 let world = null, path = null, laps = 2, weather = 'clear';
 async function buildCourse(type, size) {
   if (world) { scene.remove(world.group); disposeGroup(world.group); }
@@ -112,6 +129,7 @@ async function buildCourse(type, size) {
   scene.add(world.group);
   ground.material.color.set(world.ground.color); ground.position.y = world.ground.y;
   view.chooseYaw(world.framePts);
+  declutter();
   view.frame(world.framePts, path.y + (path.py ? path.py[0] : 0));
   const b = view.bounds, r = Math.max(...world.framePts.map(([x, z]) => Math.hypot(x - b.cx, z - b.cz))) + 10;
   sun.position.set(b.cx + 40, 80, b.cz + 25); sun.target.position.set(b.cx, 0, b.cz);
