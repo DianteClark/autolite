@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-073918';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-073918';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-073918';
+import { rng } from './rng.js?v=20261205-074344';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-074344';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-074344';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -22,7 +22,11 @@ async function addProps(props) {
   for (const p of props) { const k = p[0] + '/' + p[1]; if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(p); }
   for (const list of byKey.values()) {
     const m = instanced(await loadModel(list[0][0], list[0][1]), list.length);
-    list.forEach(([, , x, z, r, s, y], i) => { dummy.position.set(x, y ?? (path.y + heightAt(x, z)), z); dummy.rotation.set(0, r, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
+    const vary = list[0][0] === 'nature' && /tree|bush|plant|grass/.test(list[0][1]), tint = new THREE.Color();
+    list.forEach(([, , x, z, r, s, y], i) => {
+      dummy.position.set(x, y ?? (path.y + heightAt(x, z)), z); dummy.rotation.set(0, r, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
+      if (vary) { const v = 0.84 + rng() * 0.22; m.setColorAt(i, tint.setRGB(v * (0.94 + rng() * 0.1), v, v * (0.92 + rng() * 0.1))); } // no two trees quite the same shade
+    });
     trackGroup.add(m);
   }
 }

@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-073918';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-073918';
-import { STEP } from './lib/courses.js?v=20261205-073918';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-073918';
-import { IsoView } from './lib/view.js?v=20261205-073918';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-073918';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-073918';
+import { setSeed, rng } from './lib/rng.js?v=20261205-074344';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-074344';
+import { STEP } from './lib/courses.js?v=20261205-074344';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-074344';
+import { IsoView } from './lib/view.js?v=20261205-074344';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-074344';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-074344';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-073918';
-import * as G from './game/profile.js?v=20261205-073918';
-import * as S from './game/saves.js?v=20261205-073918';
-import * as SN from './game/season.js?v=20261205-073918';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-073918';
-import { createAudio } from './game/audio.js?v=20261205-073918';
+import { createFx } from './game/fx.js?v=20261205-074344';
+import * as G from './game/profile.js?v=20261205-074344';
+import * as S from './game/saves.js?v=20261205-074344';
+import * as SN from './game/season.js?v=20261205-074344';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-074344';
+import { createAudio } from './game/audio.js?v=20261205-074344';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -304,6 +304,8 @@ function popup(r, text, cls = '') {
   el.style.left = `${((tmp.x + 1) / 2 * appW()).toFixed(0)}px`; el.style.top = `${((1 - tmp.y) / 2 * appH()).toFixed(0)}px`;
   $('popups').appendChild(el); setTimeout(() => el.remove(), 1150);
 }
+// Drifting particles in the air: snow, desert dust, falling leaves in the woods, blossom by the lake
+const ambientFor = (st) => (path.autumn || st === 'forest' ? 'leaves' : { snow: 'snow', desert: 'dust', lake: 'petals' }[st] || null);
 // The race commentary ticker: one line at a time, a few seconds each.
 const CALLERS = ['MC REN', 'DJ AKI'];
 let tickerTimer = 0, lastCall = -99;
@@ -790,7 +792,7 @@ async function startAttract() {
   moment = null; setCam('follow');
   const g = looks.get(star).group;
   view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom() * 0.85; view.jump();
-  fx.setWeather(weather, g.position); fx.setParticles(path.style === 'snow' ? 'snow' : path.style === 'desert' ? 'dust' : null, g.position);
+  fx.setWeather(weather, g.position); fx.setParticles(ambientFor(path.style), g.position);
   attractBusy = false; measure();
 }
 const seasonRace = () => !!(offer && !offer.daily && !offer.duel && profile.season);
@@ -825,7 +827,7 @@ async function newRace(route = null) {
   setCam('follow');
   const g = looks.get(player).group;
   view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom(); view.jump();
-  fx.setWeather(weather, g.position); fx.setParticles(path.style === 'snow' ? 'snow' : path.style === 'desert' ? 'dust' : null, g.position);
+  fx.setWeather(weather, g.position); fx.setParticles(ambientFor(path.style), g.position);
   setClass('loading', 'hidden', true);
   playerRing.visible = true;
   // qualifying results: the order everyone rolls out in

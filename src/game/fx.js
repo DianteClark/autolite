@@ -1,7 +1,7 @@
 // Little effects: tire smoke and skid marks when drifting, sparks on contact, brake lights,
 // headlights at night, and rain. Everything is pooled, so a busy race allocates nothing.
 import * as THREE from 'three';
-import { glowTexture } from './style.js?v=20261205-073918';
+import { glowTexture } from './style.js?v=20261205-074344';
 
 const SMOKE = 90, SKIDS = 700, SPARKS = 240, RAIN = 700;
 
@@ -74,8 +74,8 @@ export function createFx(scene) {
   function setParticles(kind, focus) {
     flakes.visible = !!kind;
     if (!kind) return;
-    flakes.material.color.setHex(kind === 'snow' ? 0xffffff : 0xf0d0a0); flakes.material.size = kind === 'snow' ? 3 : 2; flakes.material.opacity = kind === 'snow' ? 0.85 : 0.5;
-    flakeFall = kind === 'snow' ? 2.2 : 0.25;
+    const k = { snow: [0xffffff, 3, 0.85, 2.2], dust: [0xf0d0a0, 2, 0.5, 0.25], leaves: [0xd99a3c, 3, 0.75, 0.9], petals: [0xffc0d8, 3, 0.85, 0.6] }[kind];
+    flakes.material.color.setHex(k[0]); flakes.material.size = k[1]; flakes.material.opacity = k[2]; flakeFall = k[3];
     for (let i = 0; i < FLAKES; i++) fp.set([focus.x + (Math.random() - 0.5) * 80, focus.y + Math.random() * 14, focus.z + (Math.random() - 0.5) * 80], i * 3);
     flakeGeo.attributes.position.needsUpdate = true;
   }
