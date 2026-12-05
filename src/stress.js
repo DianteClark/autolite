@@ -1,11 +1,11 @@
 // Autolite stress test: a generated course, many instanced cars, a 3/4 isometric camera that
 // frames the course and zooms in on overtakes, and a benchmark.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-152600';
-import { CAR_W, CLASSES, CLASS_SPEED, loadCar } from './lib/models.js?v=20261205-152600';
-import { STEP } from './lib/courses.js?v=20261205-152600';
-import { buildWorld, disposeGroup, instanced, dummy } from './lib/world.js?v=20261205-152600';
-import { IsoView } from './lib/view.js?v=20261205-152600';
+import { setSeed, rng } from './lib/rng.js?v=20261205-153044';
+import { CAR_W, CLASSES, CLASS_SPEED, loadCar } from './lib/models.js?v=20261205-153044';
+import { STEP } from './lib/courses.js?v=20261205-153044';
+import { buildWorld, disposeGroup, instanced, dummy } from './lib/world.js?v=20261205-153044';
+import { IsoView } from './lib/view.js?v=20261205-153044';
 
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
 setSeed(Number(new URLSearchParams(location.search).get('seed')) || (Date.now() % 100000));

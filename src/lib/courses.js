@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-152600';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-152600';
+import { rng } from './rng.js?v=20261205-153044';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-153044';
 
 export const STEP = 0.25; // metres between centreline samples
 
@@ -194,6 +194,25 @@ const COURSES = {
     return p;
   },
   // A wide coastal highway one way, a twisty inland road back.
+  // Cliff road: a narrow coast road high above the sea, in and out of rock tunnels.
+  cliff(sc) {
+    const D = 30 * sc;
+    const p = samplesFromControl(stadium(150 * sc, D, 3, 6, 1, 3));
+    let zMin = Infinity; for (let i = 0; i < p.n; i++) zMin = Math.min(zMin, p.pz[i]);
+    setWidths(p, 1.15, 2.8);
+    p.seaZ = zMin - 9;
+    p.style = 'cliff';
+    return p;
+  },
+  // Night harbour: flat, wide quays between container stacks and cranes.
+  harbour(sc) {
+    const p = samplesFromControl(stadium(150 * sc, 42 * sc, 2, 3, 0, 1));
+    let zMin = Infinity; for (let i = 0; i < p.n; i++) zMin = Math.min(zMin, p.pz[i]);
+    setWidths(p, 2.0, MAX_CARS_WIDE);
+    p.seaZ = zMin - 14;
+    p.style = 'harbour';
+    return p;
+  },
   seaside(sc) {
     const D = 36 * sc;
     const p = samplesFromControl(stadium(160 * sc, D, 2, 7, 0, 2));
@@ -220,7 +239,7 @@ export function buildCourse(style, sizeKey) {
 // ---------- hills, jumps and tunnels ----------
 // Road height along the loop: a few smooth waves whose steepest grade stays drivable, set per
 // style. path.py[i] is metres above the base level (always above the water).
-const HILLS = { mountain: 9, touge: 10, forest: 5, snow: 11, desert: 5, seaside: 3, island: 2.5, lake: 1.5, city: 4 };
+const HILLS = { cliff: 9, harbour: 0.5, mountain: 9, touge: 10, forest: 5, snow: 11, desert: 5, seaside: 3, island: 2.5, lake: 1.5, city: 4 };
 const MAX_GRADE = 0.1;
 function addElevation(p) {
   const n = p.n, L = p.length, amp = HILLS[p.style] || 0, py = new Float32Array(n);
@@ -248,7 +267,7 @@ function addElevation(p) {
     }
   }
   // tunnels (rock galleries in the mountains, an underpass in the city)
-  if (p.style === 'mountain' || p.style === 'touge' || p.style === 'snow' || p.style === 'city') {
+  if (p.style === 'mountain' || p.style === 'touge' || p.style === 'snow' || p.style === 'city' || p.style === 'cliff') {
     const len = (p.style === 'city' ? 45 : 35) / STEP;
     let best = -1, bestB = Infinity; // the least bendy stretch in the middle of the lap, away from any jump
     for (let a = Math.floor(n * 0.3); a < n * 0.7; a += 16) {

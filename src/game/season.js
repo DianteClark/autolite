@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-152600';
-import { SKILLS } from './sim.js?v=20261205-152600';
+import { rng } from '../lib/rng.js?v=20261205-153044';
+import { SKILLS } from './sim.js?v=20261205-153044';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -92,7 +92,7 @@ export const TWISTS = {
   sunset: { label: 'Golden Hour', what: 'Racing into the sunset. +25% prize.' },
   mist: { label: 'Mountain Mist', what: 'Thick fog: passes are harder for everyone. +30% prize.' },
 };
-const COURSES = ['mountain', 'touge', 'forest', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'];
+const COURSES = ['mountain', 'touge', 'forest', 'lake', 'island', 'seaside', 'cliff', 'harbour', 'circuit', 'snow', 'desert', 'city'];
 const pick = (a) => a[Math.floor(rng() * a.length)];
 const shuffle = (a) => a.map((x) => [rng(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
 const clampStat = (v) => Math.max(1, Math.min(10, Math.round(v)));
@@ -199,7 +199,7 @@ export function routeOffers(s, final = s.round === s.rounds - 1) {
     const twist = final && k === 0 ? 'grudge' : rng() < 0.25 ? 'none' : twists[k];
     const size = twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm';
     const weather = twist === 'mist' ? 'fog' : twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : twist === 'storm' ? 'clear' : rng() < 0.12 ? 'night' : rng() < 0.15 ? 'dusk' : rng() < 0.12 ? 'rain' : 'clear';
-    return { course: courses[k], size, weather: courses[k] === 'city' && weather === 'clear' && rng() < 0.7 ? 'night' : weather, twist };
+    return { course: courses[k], size, weather: (courses[k] === 'city' || courses[k] === 'harbour') && weather === 'clear' && rng() < (courses[k] === 'harbour' ? 0.9 : 0.7) ? 'night' : weather, twist };
   });
 }
 
@@ -507,4 +507,4 @@ export function storyBeat(s, playerName, route) {
   else if (round > 0) { const r = pick(s.roster.filter((x) => !x.nemesis)); lines.push([r.name, pick(PERSONAS[r.persona] ? PERSONAS[r.persona].lines : ['"See you out there."']).replace(/"/g, '')]); }
   return lines;
 }
-const COURSE_LABEL = { touge: 'touge', forest: 'forest loop', mountain: 'mountain pass', lake: 'lake road', island: 'island coast', seaside: 'seaside highway', circuit: 'circuit', snow: 'snow pass', desert: 'canyon', city: 'expressway' };
+const COURSE_LABEL = { cliff: 'cliff road', harbour: 'harbour', touge: 'touge', forest: 'forest loop', mountain: 'mountain pass', lake: 'lake road', island: 'island coast', seaside: 'seaside highway', circuit: 'circuit', snow: 'snow pass', desert: 'canyon', city: 'expressway' };

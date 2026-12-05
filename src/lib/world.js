@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-152600';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-152600';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-152600';
+import { rng } from './rng.js?v=20261205-153044';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-153044';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-153044';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -80,23 +80,26 @@ const LOOK = {
   island: { ground: 0x63b05a, alt: 0x569f4e, rise: (d) => Math.min(Math.max(0, d - 5) * 0.05, 1.2) },
   lake: { ground: 0x5fae56, alt: 0x529e4a, rise: (d) => Math.min(Math.max(0, d - 6) * 0.08, 2) },
   city: { ground: 0x3c3f4a, alt: 0x464a56, rise: () => 0 },
+  cliff: { ground: 0x7d9a5c, alt: 0x8c8676, rise: (d) => Math.min(Math.max(0, d - 4) * 0.5, 7) }, // steep rock faces inland
+  harbour: { ground: 0x9a958a, alt: 0x8e897e, rise: () => 0 }, // concrete quays
 };
 let heightAt = () => 0; // ground height at (x, z), set per course
+const seaRoad = (s) => s === 'seaside' || s === 'cliff' || s === 'harbour'; // roads with the sea along one side
 async function buildRoadTrack(style, opts) {
   path = buildCourse(style, opts.size);
   path.y = 0;
   const S = path.style, look = LOOK[S], n = path.n, py = path.py;
-  groundInfo = { color: S === 'island' || S === 'seaside' || S === 'lake' ? 0x3a9fd0 : look.ground, y: -1.6 };
+  groundInfo = { color: S === 'island' || seaRoad(S) || S === 'lake' ? 0x3a9fd0 : look.ground, y: -1.6 };
   const sea = (x, z) => S === 'island' ? Math.hypot(x, z) > path.coastR(Math.atan2(z, x)) - 1
     : S === 'lake' ? Math.hypot(x, z) < path.lakeR(Math.atan2(z, x)) + 1.5
-    : S === 'seaside' ? z < path.seaZ + 3 : false;
+    : seaRoad(S) ? z < path.seaZ + 3 : false;
   if (S === 'island') {
     trackGroup.add(islandShape(path.coastR, 6, -0.3, 0x67c3e0)); // shallows
     trackGroup.add(islandShape(path.coastR, 2.5, -0.08, 0xe6d29a)); // beach
   } else if (S === 'lake') {
     trackGroup.add(islandShape(path.lakeR, 0, -0.03, 0x67c3e0));
     trackGroup.add(islandShape(path.lakeR, -4, -0.025, 0x3a9fd0));
-  } else if (S === 'seaside') {
+  } else if (seaRoad(S)) {
     const band = (z0, z1, y, color) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(4000, z1 - z0), new THREE.MeshLambertMaterial({ color }));
       m.rotation.x = -Math.PI / 2; m.position.set(0, y, (z0 + z1) / 2); m.receiveShadow = true; return m;
@@ -116,7 +119,7 @@ async function buildRoadTrack(style, opts) {
   if (S === 'city') { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, py[i]); base.fill(lo); }
   const samp = []; for (let i = 0; i < n; i += 8) samp.push([path.px[i], path.pz[i], base[i], path.pw[i] / 2, i]);
   const gapAt = (path.jumps || []).map((j) => { const m = (j.crest + Math.round((j.end - j.crest + n) % n / 2)) % n; return [path.px[m], path.pz[m]]; });
-  const ta = rng() * Math.PI * 2, tilt = S === 'mountain' || S === 'touge' || S === 'snow' ? [Math.cos(ta) * 0.14, Math.sin(ta) * 0.14] : null, tcx = (x0 + x1) / 2, tcz = (z0 + z1) / 2;
+  const ta = rng() * Math.PI * 2, tilt = S === 'mountain' || S === 'touge' || S === 'snow' || S === 'cliff' ? [Math.cos(ta) * 0.14, Math.sin(ta) * 0.14] : null, tcx = (x0 + x1) / 2, tcz = (z0 + z1) / 2;
   const G = 2.5, nx = Math.ceil((x1 - x0) / G) + 1, nz = Math.ceil((z1 - z0) / G) + 1;
   const H = new Float32Array(nx * nz);
   const groundH = (x, z) => {
@@ -145,7 +148,7 @@ async function buildRoadTrack(style, opts) {
       const ix = k % nx, iz = Math.floor(k / nx), x = x0 + ix * G, z = z0 + iz * G, h = H[iz * nx + ix];
       pos.setXYZ(k, x, h, z);
       c.copy(c0).lerp(c1, 0.5 + 0.5 * Math.sin(x * 0.13 + z * 0.07) * Math.cos(z * 0.11 - x * 0.05));
-      if (h < 0.15 && (S === 'island' || S === 'seaside' || S === 'lake') && sea(x + 4, z) + sea(x - 4, z) + sea(x, z + 4) + sea(x, z - 4)) c.lerp(sand, Math.min(1, (0.15 - h) * 2)); // beaches only by the water
+      if (h < 0.15 && (S === 'island' || S === 'seaside' || S === 'cliff' || S === 'lake') && sea(x + 4, z) + sea(x - 4, z) + sea(x, z + 4) + sea(x, z - 4)) c.lerp(sand, Math.min(1, (0.15 - h) * 2)); // beaches only by the water
       else if (h < -1 && tilt) c.lerp(new THREE.Color(0x3d7a3b), Math.min(1, (-1 - h) / 4)); // deeper valley grass
       col.set([c.r, c.g, c.b], k * 3);
     }
@@ -220,7 +223,7 @@ async function buildRoadTrack(style, opts) {
 
   // ---- scenery ----
   const props = [];
-  const density = Number(opts.scenery) * Math.max(1, path.length / 450) * (S === 'city' ? 0.4 : S === 'desert' ? 0.6 : S === 'forest' ? 2.2 : 1);
+  const density = Number(opts.scenery) * Math.max(1, path.length / 450) * (S === 'city' ? 0.4 : S === 'harbour' ? 0.12 : S === 'desert' ? 0.6 : S === 'forest' ? 2.2 : 1);
   const beside = (lo, hi) => {
     const i = Math.floor(rng() * n), sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + lo + rng() * (hi - lo);
     const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
@@ -228,7 +231,7 @@ async function buildRoadTrack(style, opts) {
   };
   // buildings beside the road: a small town of houses, or city blocks and towers
   const town = Math.floor(rng() * n), townLen = 200;
-  const nBuild = S === 'city' ? path.length / 7 : S === 'desert' ? 0 : S === 'forest' ? 3 : density / (S === 'mountain' || S === 'touge' || S === 'snow' ? 20 : 10);
+  const nBuild = S === 'city' ? path.length / 7 : S === 'desert' || S === 'harbour' ? 0 : S === 'forest' || S === 'cliff' ? 3 : density / (S === 'mountain' || S === 'touge' || S === 'snow' ? 20 : 10);
   for (let k = 0, tries = 0; k < nBuild && tries < 1500; tries++) {
     const i = S === 'city' ? Math.floor(rng() * n) : rng() < 0.6 ? (town + Math.floor(rng() * townLen)) % n : Math.floor(rng() * n);
     const sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + (S === 'city' ? 5 + rng() * 8 : 4.2);
@@ -242,14 +245,15 @@ async function buildRoadTrack(style, opts) {
   const autumn = (S === 'mountain' || S === 'touge' || S === 'forest') && rng() < (S === 'forest' ? 0.2 : 0.45); // some mountain passes are in autumn colours
   path.autumn = autumn;
   const pick = (x, z) => {
-    const coastal = (S === 'island' && Math.hypot(x, z) > path.coastR(Math.atan2(z, x)) - 7) || (S === 'seaside' && z < path.seaZ + 12);
+    const coastal = (S === 'island' && Math.hypot(x, z) > path.coastR(Math.atan2(z, x)) - 7) || ((S === 'seaside' || S === 'cliff') && z < path.seaZ + 12);
     if (coastal) return ['tree_palm', 'tree_palmTall', 'tree_palmBend', 'tree_palmDetailedTall', 'tree_palmDetailedShort', 'rock_largeA'][Math.floor(rng() * 6)];
     if (autumn) return ['tree_default_fall', 'tree_oak_fall', 'tree_fat_fall', 'tree_cone_fall', 'tree_pineTallA', 'rock_tallA'][Math.floor(rng() * 6)];
     if (S === 'snow') return ['tree_pineTallA', 'tree_pineTallB', 'tree_pineRoundA', 'tree_pineRoundC', 'tree_pineDefaultA', 'rock_largeB'][Math.floor(rng() * 6)];
     if (S === 'forest') return ['tree_default', 'tree_oak', 'tree_fat_fall', 'tree_pineTallA', 'tree_pineRoundA', 'tree_default', 'plant_bushLarge'][Math.floor(rng() * 7)];
     if (S === 'mountain' || S === 'touge') return ['tree_pineDefaultA', 'tree_pineTallA', 'tree_pineRoundA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 6)];
     if (S === 'desert') return ['cactus_tall', 'cactus_short', 'rock_tallA', 'rock_tallB', 'rock_largeC', 'rock_tallA'][Math.floor(rng() * 6)];
-    if (S === 'city') return ['tree_default', 'plant_bushLarge'][Math.floor(rng() * 2)];
+    if (S === 'city' || S === 'harbour') return ['tree_default', 'plant_bushLarge'][Math.floor(rng() * 2)];
+    if (S === 'cliff') return ['tree_pineDefaultA', 'tree_pineRoundA', 'rock_tallA', 'rock_largeB', 'rock_tallB', 'plant_bushLarge'][Math.floor(rng() * 6)];
     return ['tree_default', 'tree_oak', 'tree_pineDefaultA', 'plant_bushLarge', 'rock_largeB'][Math.floor(rng() * 5)];
   };
   for (let k = 0, tries = 0; k < density && tries < density * 8; tries++) {
@@ -260,9 +264,9 @@ async function buildRoadTrack(style, opts) {
     props.push(['nature', m, x, z, rng() * 6, s * (0.8 + rng() * 0.5)]); k++;
   }
   const cover = S === 'mountain' || S === 'touge' || S === 'forest' ? ['grass_large', 'grass_large', 'rock_smallA', 'log', 'mushroom_redGroup', 'plant_bush', 'flower_purpleA']
-    : S === 'snow' ? ['rock_smallA', 'rock_smallA', 'log', 'plant_bush'] : S === 'desert' ? ['rock_smallA', 'cactus_short', 'rock_smallA'] : S === 'city' ? ['plant_bush']
+    : S === 'snow' ? ['rock_smallA', 'rock_smallA', 'log', 'plant_bush'] : S === 'desert' ? ['rock_smallA', 'cactus_short', 'rock_smallA'] : S === 'city' || S === 'harbour' ? ['plant_bush']
     : ['flower_redA', 'flower_yellowA', 'flower_purpleA', 'grass_large', 'grass_large', 'plant_bush', 'rock_smallA'];
-  for (let k = 0, tries = 0; k < path.length / (S === 'city' ? 12 : 2.2) && tries < path.length * 2; tries++) {
+  for (let k = 0, tries = 0; k < path.length / (S === 'city' ? 12 : S === 'harbour' ? 40 : 2.2) && tries < path.length * 2; tries++) {
     const b = beside(0.5, 7); if (!b) continue;
     const m = cover[Math.floor(rng() * cover.length)];
     props.push(['nature', m, b.x, b.z, rng() * 6, (m === 'log' ? 2.2 : m.startsWith('rock') ? 2.4 : 3.2) * (0.8 + rng() * 0.5)]); k++;
@@ -298,7 +302,7 @@ async function buildRoadTrack(style, opts) {
   }
   // street lamps: every ~28 m, more often through town and the city; lit at night and dusk
   for (let i = 0, side = 1; i < n; ) {
-    const inTown = S === 'city' || ((i - town + n) % n) < townLen;
+    const inTown = S === 'city' || S === 'harbour' || ((i - town + n) % n) < townLen;
     const h = path.ph[i], sg = (side = -side), off = path.pw[i] / 2 + 0.7;
     const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
     if (!sea(x, z) && !nearRoad(x, z, 0.5) && Math.abs(bend(i)) < 0.05 && !inTunnel(path, i) && !inGap(path, i)) {
@@ -337,12 +341,49 @@ async function buildRoadTrack(style, opts) {
   });
   // start gantry spanning the road
   props.push(['race', 'gantry-lights', path.px[0], path.pz[0], path.ph[0], Math.max(0.6, (path.pw[0] + 1.2) / 5), py[0]]);
+  if (S === 'harbour') { harbourDressing(nearRoad, sea, (x, z) => path.y + heightAt(x, z)); for (let k = 0; k < 10; k++) { const b = beside(3, 9); if (b) props.push(['car', ['truck', 'truck-flat', 'delivery'][k % 3], b.x, b.z, b.h + Math.PI / 2, 1, undefined]); } }
   await addProps(props);
   if (S === 'island') { const pts = []; for (let i = 0; i < 120; i++) { const t = i / 120 * Math.PI * 2, r = path.coastR(t) + 2.5; pts.push([r * Math.cos(t), r * Math.sin(t)]); } return pts; }
   const pts = []; for (let i = 0; i < n; i += 8) pts.push([path.px[i], path.pz[i]]);
   return pts;
 }
 
+// The harbour: container stacks in coloured rows and gantry cranes along the quay (built from boxes).
+const CONTAINER_COLOURS = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf39c12, 0x8e44ad, 0xd35400, 0x7f8c8d, 0x16a085];
+function harbourDressing(nearRoadFn, seaFn, groundY) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < path.n; i += 8) { x0 = Math.min(x0, path.px[i]); x1 = Math.max(x1, path.px[i]); z0 = Math.min(z0, path.pz[i]); z1 = Math.max(z1, path.pz[i]); }
+  const W = 5.2, H = 2.1, D = 2.1, boxes = [];
+  for (let tries = 0; tries < 900 && boxes.length < 420; tries++) { // blocks of 2–4 rows, 2–3 high
+    const bx = x0 - 15 + rng() * (x1 - x0 + 30), bz = z0 - 10 + rng() * (z1 - z0 + 25), rows = 2 + Math.floor(rng() * 3), cols = 1 + Math.floor(rng() * 3);
+    const cells = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push([bx + c * (W + 0.3), bz + r * (D + 0.25)]);
+    if (cells.some(([x, z]) => nearRoadFn(x, z, 5.5) || seaFn(x, z - 3) || nearRoadFn(x + W / 2, z, 5) || nearRoadFn(x - W / 2, z, 5))) continue;
+    if (boxes.some((b) => Math.abs(b[0] - bx) < (cols + 1) * W && Math.abs(b[2] - bz) < (rows + 1) * D)) continue;
+    for (const [x, z] of cells) { const high = 1 + Math.floor(rng() * 3); for (let k = 0; k < high; k++) boxes.push([x, groundY(x, z) + H / 2 + k * H, z]); }
+  }
+  const geo = new THREE.BoxGeometry(W, H, D), mat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: ribTexture() });
+  const m = new THREE.InstancedMesh(geo, mat, boxes.length), dummy = new THREE.Object3D(), col = new THREE.Color();
+  boxes.forEach(([x, y, z], k) => { dummy.position.set(x, y, z); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix); m.setColorAt(k, col.setHex(CONTAINER_COLOURS[Math.floor(rng() * CONTAINER_COLOURS.length)])); });
+  m.castShadow = m.receiveShadow = true; m.name = 'harbour/containers'; trackGroup.add(m);
+  // gantry cranes on the quay edge, booms reaching out over the water
+  const steel = [new THREE.MeshLambertMaterial({ color: 0xf5c542 }), new THREE.MeshLambertMaterial({ color: 0xd8343c })];
+  for (let k = 0, placed = 0; k < 40 && placed < 4; k++) {
+    const x = x0 + rng() * (x1 - x0), z = path.seaZ + 5;
+    if (nearRoadFn(x, z, 6) || nearRoadFn(x, z + 4, 6)) continue;
+    const g = new THREE.Group(), mm = steel[placed % 2], y0 = groundY(x, z);
+    const box = (w, h, d, px, py, pz) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm); b.position.set(px, py, pz); b.castShadow = true; g.add(b); };
+    for (const lx of [-2.4, 2.4]) for (const lz of [-1.8, 1.8]) box(0.5, 11, 0.5, lx, 5.5, lz);
+    box(5.4, 0.6, 0.6, 0, 9, -1.8); box(5.4, 0.6, 0.6, 0, 9, 1.8); box(0.8, 0.8, 20, 0, 11.4, -5); box(3, 1.6, 2.4, 0, 12.4, 1.5);
+    g.position.set(x, y0, z); trackGroup.add(g); placed++;
+  }
+}
+function ribTexture() { // the corrugated side of a shipping container
+  const c = document.createElement('canvas'); c.width = 64; c.height = 32; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 32); g.fillStyle = 'rgba(0,0,0,0.18)'; for (let x = 0; x < 64; x += 6) g.fillRect(x, 0, 2, 32);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, 64, 2); g.fillRect(0, 30, 64, 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 // Build a course. opts: { type: 'mountain'|'lake'|'island'|'seaside'|'circuit', size: 's'|'m'|'l'|'xl', scenery: number }
 // Returns { group, path, framePts, ground: { color, y } }. path.px/pz/ph/pw are centreline samples
 // every STEP metres (see courses.js: position, heading, road width); path.y is the road surface height.
