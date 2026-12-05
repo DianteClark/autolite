@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-070324';
-import * as S from './saves.js?v=20261205-070324';
+import { SKILLS } from './sim.js?v=20261205-070424';
+import * as S from './saves.js?v=20261205-070424';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -186,6 +186,12 @@ export const MEDALS = {
   champion: { label: 'Champion', what: 'Win a season', cash: 1000, check: (x) => x.champion },
   daily: { label: 'Daily Grinder', what: 'Finish a daily challenge in the top 3', cash: 150, check: (x) => x.daily && x.place <= 3 },
   nemesis: { label: 'Giant Killer', what: 'Finish ahead of a nemesis', cash: 200, check: (x) => x.beatNemesis },
+  duelist: { label: 'Duelist', what: 'Win a duel', cash: 250, check: (x) => x.duelWon },
+  airtime: { label: 'Airtime', what: 'Take the jump twice in one race', cash: 150, check: (x) => (x.stats.jumps || 0) >= 2 },
+  collector: { label: 'Collector', what: 'Own four cars', cash: 300, check: (x) => x.cars >= 4 },
+  stylist: { label: 'Stylist', what: 'Race number, livery and a special finish on one car', cash: 100, check: (x) => x.styled },
+  heat: { label: 'Feel the Heat', what: 'Win a season at Heat 1 or higher', cash: 800, check: (x) => x.champion && x.heat >= 1 },
+  photo: { label: 'By a Nose', what: 'Win a photo finish', cash: 200, check: (x) => x.photoWin },
 };
 // Award any medals earned; returns the new ones.
 export function awardMedals(p, x) {

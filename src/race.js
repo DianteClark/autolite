@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-070324';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-070324';
-import { STEP } from './lib/courses.js?v=20261205-070324';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-070324';
-import { IsoView } from './lib/view.js?v=20261205-070324';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-070324';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-070324';
+import { setSeed, rng } from './lib/rng.js?v=20261205-070424';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-070424';
+import { STEP } from './lib/courses.js?v=20261205-070424';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-070424';
+import { IsoView } from './lib/view.js?v=20261205-070424';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-070424';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-070424';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-070324';
-import * as G from './game/profile.js?v=20261205-070324';
-import * as S from './game/saves.js?v=20261205-070324';
-import * as SN from './game/season.js?v=20261205-070324';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-070324';
-import { createAudio } from './game/audio.js?v=20261205-070324';
+import { createFx } from './game/fx.js?v=20261205-070424';
+import * as G from './game/profile.js?v=20261205-070424';
+import * as S from './game/saves.js?v=20261205-070424';
+import * as SN from './game/season.js?v=20261205-070424';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-070424';
+import { createAudio } from './game/audio.js?v=20261205-070424';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -228,7 +228,7 @@ function updateCamera(dt) {
       fx0 = (ax + bx) / 2; fz0 = (az + bz) / 2; zoom = followZoom() * 1.25;
     } else if (attract) {
       if (race.clock > starUntil) { star = pick(race.racers.filter((r) => !r.finished)) || star; starUntil = race.clock + 7; }
-      [fx0, fz0] = at(star, 2); zoom = followZoom() * 0.85;
+      [fx0, fz0] = at(star, 2); zoom = followZoom() * (screen === 'title' ? 0.55 : 0.8);
     } else if (camMode === 'follow') { [fx0, fz0] = at(player, 3 + player.v * 0.18); zoom = followZoom(); }
     else if (camMode === 'race' && moment && race.clock < moment.until) { [fx0, fz0] = at(moment.r, 0); zoom = followZoom() * 0.9; }
     view.tx = fx0; view.tz = fz0; view.tzoom = zoom;
@@ -619,6 +619,7 @@ function handleEvents() {
       toast(`Photo finish! ${e.a.isPlayer ? 'You' : e.a.name} by ${(e.margin * 1000).toFixed(0)} ms`, involvesMe && e.a.isPlayer ? 'good' : 'bad');
       keyMoment(e.a, 1.5, e.b); slowmo(1.6, 0.15); shake = 0.15;
       if (involvesMe) hiMoment(7, e.a, e.b, 'photo finish');
+      if (e.a.isPlayer) stats.photoWin = true;
       if (involvesMe) { $('count').textContent = 'PHOTO FINISH'; setClass('count', 'banner', true); setClass('count', 'hidden', false); setTimeout(() => { setClass('count', 'hidden', true); setClass('count', 'banner', false); }, 1500); }
     } else if (e.type === 'dnf') {
       if (e.a.isPlayer) { toast('Wrecked!', 'bad'); buzz([80, 40, 80]); audio.play('wreck'); setTimeout(endRace, 1500); }
@@ -713,7 +714,10 @@ $('g-rows').addEventListener('click', (e) => {
     skill: () => G.buySkill(p, key), equip: () => G.toggleSkill(p, key) || (toast(`Only ${G.SKILL_SLOTS} skills at once: unequip one first`, 'bad'), true), none: () => true,
   };
   const cash = p.cash;
-  if (!actions[act]()) { toast('Not enough cash', 'bad'); audio.play('error', { volume: 0.6 }); } else if (p.cash < cash) audio.play('coin', { volume: 0.6 });
+  const done = actions[act]();
+  const c2 = p.cars[p.current];
+  for (const id of G.awardMedals(p, { stats: {}, cars: Object.keys(p.cars).length, styled: !!(c2.number && c2.decal && c2.finish && c2.finish !== 'gloss') })) toast(`Medal: ${G.MEDALS[id].label} +$${G.MEDALS[id].cash}`, 'good');
+  if (!done) { toast('Not enough cash', 'bad'); audio.play('error', { volume: 0.6 }); } else if (p.cash < cash) audio.play('coin', { volume: 0.6 });
   renderGarage();
 });
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; renderGarage(); }));
@@ -887,7 +891,7 @@ function endRace() {
     profile.cash += reward; dailyNote = `Daily challenge reward: +$${reward}`;
   }
   const medals = G.awardMedals(profile, { place: player.dnf ? 99 : pi + 1, wrecked: player.dnf, stats: ps, gained: player.grid - (pi + 1), fastest, combo: stats.bestCombo,
-    rattled: stats.rattled, weather: race.weather, champion: false, daily: !!(offer && offer.daily), beatNemesis });
+    rattled: stats.rattled, weather: race.weather, champion: false, daily: !!(offer && offer.daily), beatNemesis, photoWin: stats.photoWin });
   G.saveProfile(profile);
   $('result-stats').innerHTML = [
     ['Overtakes', `${ps.passes}${ps.fails ? `/${ps.passes + ps.fails}` : ''}`], ['Blocks', `${ps.defends}/${ps.blocks}`], ['Best combo', stats.bestCombo ? `${stats.bestCombo}×` : '–'],
@@ -1162,7 +1166,7 @@ function showSeasonEnd() {
     : `Out after ${se.results.length} race${se.results.length > 1 ? 's' : ''}. Cash, cars and upgrades are yours to keep; build up and go again.`) + (rw.bossWon ? ` And you beat ${se.roster.find((r) => r.nemesis).name} on their own road.` : '');
   $('e-table').innerHTML = tableHtml(se, 0, 5);
   $('e-rewards').innerHTML = `<div><b>+${rw.fame}</b>Fame</div><div><b>+$${rw.cash}</b>season bonus</div><div><b>${rw.wins}</b>race wins</div><div><b>${SN.RANKS[after].label}</b>${after > before ? 'rank up!' : 'rank'}</div>`;
-  const champMedal = rw.champion ? G.awardMedals(profile, { stats: {}, champion: true }) : [];
+  const champMedal = rw.champion ? G.awardMedals(profile, { stats: {}, champion: true, heat: se.heat || 0 }) : [];
   if (champMedal.length) $('e-rewards').innerHTML += `<div><b>🏅</b>${G.MEDALS.champion.label} +$${G.MEDALS.champion.cash}</div>`;
   if (rw.champion && (se.heat || 0) === SN.maxHeat(profile) - 1 && se.heat < 5) $('e-rewards').innerHTML += `<div><b>🔥</b>Heat ${se.heat + 1} unlocked</div>`;
   profile.season = null; G.saveProfile(profile);
@@ -1321,6 +1325,7 @@ function endDuelRun() {
 }
 function duelPayout(won, draw) {
   const se = profile.season;
+  if (won) for (const id of G.awardMedals(profile, { stats: {}, duelWon: true })) toast(`Medal: ${G.MEDALS[id].label} +$${G.MEDALS[id].cash}`, 'good');
   if (!se) { profile.cash += won ? 200 : 0; G.saveProfile(profile); $('dr-text').textContent += won ? ' +$200.' : ''; return; }
   const r = duel.rival.name;
   if (won) SN.remember(se, r, 'iBeat'); else if (!draw) SN.remember(se, r, 'beatMe');
