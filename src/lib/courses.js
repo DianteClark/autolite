@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-072807';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-072807';
+import { rng } from './rng.js?v=20261205-073025';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-073025';
 
 export const STEP = 0.25; // metres between centreline samples
 
@@ -301,14 +301,26 @@ export function roadMesh(path) {
   const pos = [], col = [];
   const every = 4; // one cross-section per metre
   const checker = (i, o) => ((Math.floor((o + 9) / 0.45) + Math.floor(i * STEP / 0.45)) % 2 ? C.white : new THREE.Color(0x16171f));
-  const cross = (i, start = false) => {
+  // kerbs: red and white rumble strips on the edges of tight bends (inside first, both sides when very tight)
+  const n = path.n, kred = new THREE.Color(0xd8343c);
+  const bendAt = (i) => { const dh = path.ph[(i + 12) % n] - path.ph[(i - 12 + n) % n]; return Math.atan2(Math.sin(dh), Math.cos(dh)) / 6; };
+  const kerbsAt = (i) => {
+    if (path.style === 'lake' || path.style === 'forest' || path.style === 'desert') return [0, 0];
+    const c = bendAt(i); if (Math.abs(c) < 0.05) return [0, 0];
+    const j = (i + 16) % n, h = path.ph[i];
+    const outside = (path.px[j] - path.px[i]) * Math.cos(h) - (path.pz[j] - path.pz[i]) * Math.sin(h) > 0 ? -1 : 1;
+    const both = Math.abs(c) > 0.08;
+    return [outside === -1 ? both : 1, outside === 1 ? both : 1].map(Number); // [left, right]
+  };
+  const cross = (i, start = false, kerb = [0, 0], ki = i) => {
     const hw = path.pw[i] / 2, wide = path.pw[i] >= 2.2 * CAR_W, dash = Math.floor(i * STEP / 1.5) % 2 === 0;
     if (start) { // the start/finish line: a checkered band across the road
       const segs = [[-hw - 0.5, -hw, C.verge]]; for (let k = 0; k < 8; k++) segs.push([-hw + k * hw / 4, -hw + (k + 1) * hw / 4, checker(i, k * 0.45)]);
       segs.push([hw, hw + 0.5, C.verge]); return segs;
     }
-    return [[-hw - 0.5, -hw, C.verge], [-hw, -hw + 0.12, C.white], [-hw + 0.12, -0.07, C.asphalt], [-0.07, 0.07, wide && dash ? C.yellow : C.asphalt],
-      [0.07, hw - 0.12, C.asphalt], [hw - 0.12, hw, C.white], [hw, hw + 0.5, C.verge]];
+    const kc = Math.floor(ki * STEP / 0.9) % 2 ? kred : C.white, kl = kerb[0] ? 0.32 : 0, kr = kerb[1] ? 0.32 : 0;
+    return [[-hw - 0.5, -hw - kl, C.verge], [-hw - kl, -hw + 0.12, kl ? kc : C.white], [-hw + 0.12, -0.07, C.asphalt], [-0.07, 0.07, wide && dash ? C.yellow : C.asphalt],
+      [0.07, hw - 0.12, C.asphalt], [hw - 0.12, hw + kr, kr ? kc : C.white], [hw + kr, hw + 0.5, C.verge]];
   };
   const py = path.py || new Float32Array(path.n);
   const pt = (i, o) => [path.px[i] + o * Math.cos(path.ph[i]), py[i], path.pz[i] - o * Math.sin(path.ph[i])];
@@ -316,7 +328,7 @@ export function roadMesh(path) {
   for (let i = 0; i < path.n; i += every) {
     const j = (i + every) % path.n;
     if (inGap(path, i) || inGap(path, j)) continue; // the broken bridge: nothing to drive on
-    const st = !!path.py && i < 8, a = cross(i, st), b = cross(j, st);
+    const st = !!path.py && i < 8, kb = st || inTunnel(path, i) ? [0, 0] : kerbsAt(i), a = cross(i, st, kb), b = cross(j, st, kb, i);
     if (inTunnel(path, i)) for (const c of a) if (c[2] === C.asphalt) c[2] = dark;
     for (let s = 0; s < a.length; s++) {
       const p0 = pt(i, a[s][0]), p1 = pt(i, a[s][1]), q0 = pt(j, b[s][0]), q1 = pt(j, b[s][1]);
