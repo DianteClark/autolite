@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-070555';
-import { SKILLS } from './sim.js?v=20261205-070555';
+import { rng } from '../lib/rng.js?v=20261205-070750';
+import { SKILLS } from './sim.js?v=20261205-070750';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -290,9 +290,10 @@ export const CONTRACTS = {
 // and/or the profile and returns a short result line.
 export function rollEvent(s) {
   const rival = pick(s.roster.filter((r) => !r.nemesis));
-  const kinds = ['sponsor', 'tuner', 'challenge', 'mechanic', 'nightdrive', 'rumor'];
+  const kinds = ['sponsor', 'tuner', 'challenge', 'mechanic', 'nightdrive', 'rumor', 'photoshoot', 'junkyard', 'mentor', ...(s.roster.some((r) => r.grudge) ? ['truce', 'truce'] : [])];
   const kind = pick(kinds), c1 = pick(Object.keys(CONTRACTS)), c2 = pick(Object.keys(CONTRACTS).filter((k) => k !== c1));
-  return { kind, rival: rival.name, c1, c2, r1: 250 + Math.floor(rng() * 6) * 50, r2: 450 + Math.floor(rng() * 6) * 50 };
+  const grudge = s.roster.find((r) => r.grudge);
+  return { kind, rival: kind === 'truce' && grudge ? grudge.name : rival.name, c1, c2, r1: 250 + Math.floor(rng() * 6) * 50, r2: 450 + Math.floor(rng() * 6) * 50 };
 }
 export function describeEvent(ev) {
   const C = CONTRACTS;
@@ -309,6 +310,14 @@ export function describeEvent(ev) {
       { label: 'Fix the bodywork', sub: 'Repair 60% of damage' }, { label: 'Re-gear the gearbox', sub: 'Turbo +1 for the season: punchier out of bends' }] };
     case 'nightdrive': return { title: 'Midnight practice', text: 'The pass is empty at 3 a.m. You could drive it alone… or sleep.', choices: [
       { label: 'Drive all night', sub: 'Control +1 permanently, but your car takes 15% damage' }, { label: 'Get some sleep', sub: '+1 boon reroll' }] };
+    case 'photoshoot': return { title: 'Magazine shoot', text: 'A racing magazine wants your car on the cover. "Make it look fast."', choices: [
+      { label: 'Pose with the car', sub: '+$150 and +2 Fame' }, { label: 'Hand them your rival\'s number', sub: 'Nothing for you; they take it badly' }] };
+    case 'junkyard': return { title: 'The junkyard', text: 'Behind the scrap yard, a pile of wrecked race cars. Something good might be in there.', choices: [
+      { label: 'Dig for parts ($100)', sub: 'Half the time: Armour +1 for the season. Otherwise, nothing' }, { label: 'Leave it', sub: 'Keep your cash' }] };
+    case 'mentor': return { title: 'An old legend', text: 'A retired champion watches your last race. "Your hands are good. Your head is not. Yet."', choices: [
+      { label: 'Racecraft lesson ($300)', sub: 'Racecraft +1 permanently' }, { label: 'Drift lesson ($300)', sub: 'Drift +1 permanently' }, { label: 'Thank them and go', sub: 'Nothing' }] };
+    case 'truce': return { title: `${ev.rival} wants to talk`, text: `${ev.rival} finds you by the vending machines. "This feud is costing us both. Call it even?"`, choices: [
+      { label: 'Shake hands', sub: `${ev.rival} lets the grudge go` }, { label: 'Put a bounty on it', sub: `Beat ${ev.rival} next race for $300; lose and pay $150` }] };
     default: return { title: 'Rumours in the paddock', text: 'Word is the nemesis is struggling with their tires this week.', choices: [
       { label: 'Study their lines', sub: 'Racecraft +1 permanently ($250)' }, { label: 'Spread a rumour back', sub: 'The nemesis loses 5 points' }, { label: 'Stay focused', sub: 'Nothing happens' }] };
   }
@@ -328,6 +337,10 @@ export function resolveEvent(s, k, p, car) {
     case 'challenge': if (k < 2) { s.challenge = { name: ev.rival, stake: k ? 400 : 200 }; return `Bet on: beat ${ev.rival}`; } return '';
     case 'mechanic': if (k === 0) { car.damage = Math.round(car.damage * 0.4); return 'Bodywork fixed'; } s.perks.launch = (s.perks.launch || 0) + 1; return 'Shorter gears fitted';
     case 'nightdrive': if (k === 0) { p.driver.ctl = Math.min(10, p.driver.ctl + 1); car.damage = Math.min(100, car.damage + 15); return 'Control +1'; } s.rerolls++; return '+1 reroll';
+    case 'photoshoot': if (k === 0) { p.cash += 150; p.fame = (p.fame || 0) + 2; return 'On the cover: +$150, +2 Fame'; } { const r = s.roster.find((x) => x.name === ev.rival); if (r) { r.grudge = true; r.persona = 'aggressive'; } return `${ev.rival} saw that`; }
+    case 'junkyard': if (k === 0) { if (!pay(100)) return 'Not enough cash'; if (rng() < 0.5) { s.perks.cage = Math.min(2, (s.perks.cage || 0) + 1); return 'Found a roll cage!'; } return 'Nothing but rust'; } return '';
+    case 'mentor': if (k < 2) { if (!pay(300)) return 'Not enough cash'; const key = k ? 'dft' : 'rc'; p.driver[key] = Math.min(10, p.driver[key] + 1); return k ? 'Drift +1' : 'Racecraft +1'; } return '';
+    case 'truce': { const r = s.roster.find((x) => x.name === ev.rival); if (k === 0) { if (r) { r.grudge = false; r.persona = 'clean'; } return 'Truce'; } s.challenge = { name: ev.rival, stake: 300 }; return `Bounty on ${ev.rival}`; }
     default:
       if (k === 0) { if (!pay(250)) return 'Not enough cash'; p.driver.rc = Math.min(10, p.driver.rc + 1); return 'Racecraft +1'; }
       if (k === 1) { const n = s.roster.find((r) => r.nemesis); s.points[n.name] = Math.max(0, s.points[n.name] - 5); return `${n.name} -5 points`; }
