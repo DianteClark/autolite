@@ -2,19 +2,19 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-055927';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-055927';
-import { STEP } from './lib/courses.js?v=20261205-055927';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-055927';
-import { IsoView } from './lib/view.js?v=20261205-055927';
-import { createRace, RETRY_TIME, SKILLS, ATTACK_RANGE, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-055927';
-import { makeCar, glowTexture } from './game/style.js?v=20261205-055927';
-import { createFx } from './game/fx.js?v=20261205-055927';
-import * as G from './game/profile.js?v=20261205-055927';
-import * as S from './game/saves.js?v=20261205-055927';
-import * as SN from './game/season.js?v=20261205-055927';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-055927';
-import { createAudio } from './game/audio.js?v=20261205-055927';
+import { setSeed, rng } from './lib/rng.js?v=20261205-062513';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-062513';
+import { STEP } from './lib/courses.js?v=20261205-062513';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-062513';
+import { IsoView } from './lib/view.js?v=20261205-062513';
+import { createRace, RETRY_TIME, SKILLS, ATTACK_RANGE, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-062513';
+import { makeCar, glowTexture } from './game/style.js?v=20261205-062513';
+import { createFx } from './game/fx.js?v=20261205-062513';
+import * as G from './game/profile.js?v=20261205-062513';
+import * as S from './game/saves.js?v=20261205-062513';
+import * as SN from './game/season.js?v=20261205-062513';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-062513';
+import { createAudio } from './game/audio.js?v=20261205-062513';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -61,7 +61,7 @@ const WEATHER = {
   clear: { sky: 0x9cc9e8, hemi: [0xffffff, 0x5a8a50, 1.6], sun: [0xffffff, 2.0] },
   rain: { sky: 0x7f8c9b, hemi: [0xc8d4e4, 0x4a6a50, 1.15], sun: [0xc8d4ff, 0.8] },
   night: { sky: 0x0d1428, hemi: [0x5a6cc0, 0x141a2a, 0.95], sun: [0x7088ff, 0.38] },
-  dusk: { sky: 0xe08a60, hemi: [0xffb890, 0x503040, 1.05], sun: [0xff8a40, 1.9] },
+  dusk: { sky: 0xf09a68, hemi: [0xffd2ac, 0x6a5048, 1.4], sun: [0xffa050, 2.0] },
 };
 function applyWeather(w) {
   const s = WEATHER[w];
@@ -944,8 +944,8 @@ function drawMap() {
     const col = n.kind === 'race' ? '#F5C542' : n.kind === 'boss' ? '#EC4899' : n.kind === 'duel' ? '#E5484D' : '#5ED3E0';
     nodes += `<g class="node ${can ? 'avail' : ''}" data-l="${L}" data-k="${k}">
       ${can || sel ? `<circle class="ring" cx="${x}" cy="${y}" r="19" fill="none" stroke="${sel ? '#fff' : col}" stroke-width="2.5"/>` : ''}
-      <circle cx="${x}" cy="${y}" r="15" fill="${here ? col : n.visited ? '#3a3420' : '#23252F'}" stroke="${col}" stroke-width="2" opacity="${!can && !n.visited && !here && L <= se.pos.L ? 0.35 : 1}"/>
-      <text x="${x}" y="${y + 5}" text-anchor="middle" font-size="14">${SN.NODE[n.kind].icon}</text></g>`;
+      <circle cx="${x}" cy="${y}" r="16" fill="${here ? col : n.visited ? '#3a3420' : '#23252F'}" stroke="${col}" stroke-width="2" opacity="${!can && !n.visited && !here && L <= se.pos.L ? 0.35 : 1}"/>
+      <text x="${x}" y="${y + 6}" text-anchor="middle" font-size="17">${SN.NODE[n.kind].icon}</text></g>`;
   }));
   $('s-map').innerHTML = `<svg viewBox="0 0 ${W} ${H}">${lines}${nodes}</svg>`;
 }
@@ -1319,6 +1319,7 @@ function renderNewName() {
 }
 function showNewName(prefill = '') { $('nn-input').value = prefill; nn.seed = 'look' + Math.random(); nn.over = {}; renderNewName(); show('newname'); }
 $('nn-reroll').addEventListener('click', () => { nn.seed = 'look' + Math.random(); nn.over = {}; renderNewName(); });
+$('nn-gender').addEventListener('click', () => { const l = nnLook(); nn.over = { gender: l.gender === 'f' ? 'm' : 'f' }; renderNewName(); });
 $('nn-hair').addEventListener('click', () => { const l = nnLook(); nn.over.hairStyle = HAIR_STYLES[(HAIR_STYLES.indexOf(l.hairStyle) + 1) % HAIR_STYLES.length]; renderNewName(); });
 $('nn-extra').addEventListener('click', () => { const l = nnLook(); nn.over.extra = EXTRAS[(EXTRAS.indexOf(l.extra) + 1) % EXTRAS.length]; renderNewName(); });
 $('nn-styles').addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b) { nn.style = b.dataset.st; renderNewName(); } });

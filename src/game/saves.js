@@ -1,4 +1,4 @@
-import * as P from './portrait.js?v=20261205-055927';
+import * as P from './portrait.js?v=20261205-062513';
 // Save slots and transfer codes. Several named profiles live in the browser's localStorage;
 // any of them can be turned into a transfer code (letters and digits in groups of five) that
 // holds the whole save, works offline, and can be typed or pasted back in on another device.
@@ -12,7 +12,7 @@ const COMPOUNDS = ['soft', 'medium', 'hard'];
 const DECALS = [null, 'stripes', 'flames', 'bolt', 'checker', 'sakura', 'tiger'];
 const DECAL_COLORS = ['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0', '#ec4899', '#e5484d'];
 const STYLES = ['balanced', 'racer', 'drifter', 'brawler', 'tactician'];
-const LOOK_KEYS = [['skin', P.SKIN], ['hair', P.HAIR], ['hairStyle', P.HAIR_STYLES], ['eyes', P.EYES], ['extra', P.EXTRAS], ['brows', P.BROWS], ['mouth', P.MOUTHS], ['jacket', P.JACKETS]];
+const LOOK_KEYS = [['skin', P.SKIN], ['hair', P.HAIR], ['hairStyle', P.HAIR_STYLES], ['eyes', P.EYES], ['extra', P.EXTRAS], ['brows', P.BROWS], ['mouth', P.MOUTHS], ['jacket', P.JACKETS], ['gender', ['f', 'm']]];
 export const NAME_MAX = 14;
 
 // ---------- storage ----------
