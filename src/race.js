@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-070424';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-070424';
-import { STEP } from './lib/courses.js?v=20261205-070424';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-070424';
-import { IsoView } from './lib/view.js?v=20261205-070424';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-070424';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-070424';
+import { setSeed, rng } from './lib/rng.js?v=20261205-070520';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-070520';
+import { STEP } from './lib/courses.js?v=20261205-070520';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-070520';
+import { IsoView } from './lib/view.js?v=20261205-070520';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-070520';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-070520';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-070424';
-import * as G from './game/profile.js?v=20261205-070424';
-import * as S from './game/saves.js?v=20261205-070424';
-import * as SN from './game/season.js?v=20261205-070424';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-070424';
-import { createAudio } from './game/audio.js?v=20261205-070424';
+import { createFx } from './game/fx.js?v=20261205-070520';
+import * as G from './game/profile.js?v=20261205-070520';
+import * as S from './game/saves.js?v=20261205-070520';
+import * as SN from './game/season.js?v=20261205-070520';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-070520';
+import { createAudio } from './game/audio.js?v=20261205-070520';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -151,6 +151,7 @@ async function buildField(rivalsOnly = false, roster = null, reverseGrid = false
     const e = entrants[entrants.length - 1];
     if (!e.isPlayer) {
       e.persona = SN.randomPersona(); SN.applyPersona(e); if (e.aero) e.style.spoiler = true;
+      if (rng() < 0.6) { e.gearing = ['mountain', 'snow', 'desert'].includes(path.style) ? 'short' : ['city', 'seaside'].includes(path.style) ? 'long' : 'mid'; e.susp = weather === 'rain' || ['snow', 'desert'].includes(path.style) ? 'soft' : 'stiff'; }
       e.style.number = 2 + Math.floor(rng() * 97); e.style.decal = rng() < 0.4 ? pick(Object.keys(G.DECALS)) : null; e.style.decalColor = pick(G.DECAL_COLORS);
     }
   }
@@ -671,7 +672,8 @@ function renderGarage() {
     html = '<p class="small muted">Blue is the car as built, cyan is your upgrades.</p>'
       + G.CAR_PARTS.map((part) => statRow(part.label, part.what, car[part.key], st[part.key], G.upgradeCost(p, part.key), 'upgrade', part.key)).join('')
       + modRow('turbo') + modRow('aero')
-      + `<div class="row col"><div class="name">Tire compound <small class="muted">for the next race</small></div><div class="chips">${Object.entries(G.COMPOUNDS).map(([k, w]) => btn(w.split(':')[0], 'compound', k, true, up.compound === k ? 'sel' : 'ghost')).join('')}</div><div class="what">${G.COMPOUNDS[up.compound]}</div></div>`;
+      + `<div class="row col"><div class="name">Tire compound <small class="muted">for the next race</small></div><div class="chips">${Object.entries(G.COMPOUNDS).map(([k, w]) => btn(w.split(':')[0], 'compound', k, true, up.compound === k ? 'sel' : 'ghost')).join('')}</div><div class="what">${G.COMPOUNDS[up.compound]}</div></div>`
+      + Object.entries(G.SETUP).map(([key, s]) => `<div class="row col"><div class="name">${s.label} <small class="muted">free, change any time</small></div><div class="chips">${Object.entries(s.options).map(([k, o]) => btn(o.label, 'setup', key + ':' + k, true, (up[key] || s.def) === k ? 'sel' : 'ghost')).join('')}</div><div class="what">${s.options[up[key] || s.def].what}</div></div>`).join('');
   } else if (tab === 'style') {
     html = `<div class="row col"><div class="name">Paint</div><div class="swatches">${[...G.PAINTS, ...profile.extraPaints].map((c) => `<button type="button" class="sw ${up.paint === c ? 'sel' : ''}" data-act="paint" data-key="${c}" style="background:${c === 'stock' ? 'conic-gradient(#e5484d,#f5c542,#7fd46a,#3b82f6,#e5484d)' : c}" aria-label="${c === 'stock' ? 'Factory colour' : 'Paint ' + c}"></button>`).join('')}</div></div>`
       + `<div class="row col"><div class="name">Finish</div><div class="decals">${Object.entries(FINISHES).map(([f, l]) => `<button type="button" class="buy ${(up.finish || 'gloss') === f ? 'sel' : 'ghost'}" data-act="finish" data-key="${f}">${l}</button>`).join('')}</div></div>`
@@ -710,7 +712,7 @@ $('g-rows').addEventListener('click', (e) => {
     upgrade: () => G.upgrade(p, key), train: () => G.train(p, key), buy: () => G.buyCar(p, key), select: () => G.selectCar(p, key),
     num: () => G.setNumber(p, +key === 0 ? 1 + Math.floor(Math.random() * 99) : ((up2().number || 0) + +key + 100) % 100),
     decal: () => G.setDecal(p, key), decalc: () => G.setDecalColor(p, key), finish: () => G.setFinish(p, key), tint: () => G.setTint(p), spoilert: () => G.setSpoilerType(p, key), flame: () => G.setFlame(p, key),
-    mod: () => G.buyMod(p, key), paint: () => G.setPaint(p, key), glowc: () => G.setGlowColor(p, key), compound: () => G.setCompound(p, key),
+    mod: () => G.buyMod(p, key), paint: () => G.setPaint(p, key), glowc: () => G.setGlowColor(p, key), compound: () => G.setCompound(p, key), setup: () => G.setSetup(p, ...key.split(':')),
     skill: () => G.buySkill(p, key), equip: () => G.toggleSkill(p, key) || (toast(`Only ${G.SKILL_SLOTS} skills at once: unequip one first`, 'bad'), true), none: () => true,
   };
   const cash = p.cash;

@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-070424';
-import { SKILLS } from './sim.js?v=20261205-070424';
+import { rng } from '../lib/rng.js?v=20261205-070520';
+import { SKILLS } from './sim.js?v=20261205-070520';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -152,6 +152,9 @@ export function roundRivals(s, offer) {
     const b = grow + (offer.twist === 'grudge' && r.nemesis ? 1 : 0);
     const e = { ...r, style: { ...r.style } };
     for (const k of ['rc', 'ctl', 'nrv', 'dft', 'eng', 'grip', 'arm']) e[k] = clampStat(r[k] + b);
+    // smart rivals set their cars up for the road
+    if (rng() < 0.7) e.gearing = ['mountain', 'snow', 'desert'].includes(offer.course) ? 'short' : ['city', 'seaside'].includes(offer.course) ? 'long' : 'mid';
+    if (rng() < 0.7) e.susp = offer.weather === 'rain' || ['snow', 'desert'].includes(offer.course) ? 'soft' : 'stiff';
     if (offer.weather === 'night' && !e.style.glow && rng() < 0.3) e.style.glow = pick(['#5ed3e0', '#ec4899', '#7fd46a']);
     return e;
   });

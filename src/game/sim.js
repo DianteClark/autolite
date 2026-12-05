@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (0–2: harder acceleration, a little top speed),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-070424';
-import { CAR_W } from '../lib/models.js?v=20261205-070424';
-import { STEP } from '../lib/courses.js?v=20261205-070424';
+import { rng } from '../lib/rng.js?v=20261205-070520';
+import { CAR_W } from '../lib/models.js?v=20261205-070520';
+import { STEP } from '../lib/courses.js?v=20261205-070520';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -103,15 +103,17 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
 
   // ---- speeds (m/s) from stats ----
   const weightF = (r) => 1150 / r.weight; // lighter cars accelerate and turn better
-  const tireGrip = (r) => r.grip + COMPOUND[r.compound].grip - r.wear / 100 * 3 + DRIVE_GRIP[r.drive] - (wet ? 2 : 0) - (ICE ? 1.5 : 0);
-  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15 + (r.turbo || 0) * 0.5) * r.speedMul * (r.surgeT > 0 ? 1.08 : 1) * (1 + 0.03 * r.pace) * (r.pushT > 0 ? 1.12 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
+  // setup: soft suspension helps on loose or wet surfaces, stiff on dry tarmac
+  const suspGrip = (r) => (r.susp === 'soft' ? (wet || ICE || SAND ? 0.8 : -0.4) : r.susp === 'stiff' ? (wet || ICE || SAND ? -0.8 : 0.5) : 0);
+  const tireGrip = (r) => r.grip + COMPOUND[r.compound].grip - r.wear / 100 * 3 + DRIVE_GRIP[r.drive] - (wet ? 2 : 0) - (ICE ? 1.5 : 0) + suspGrip(r);
+  const topSpeed = (r) => (14 + stat(r, 'eng') * 1.15 + (r.turbo || 0) * 0.5) * r.speedMul * (r.gearing === 'long' ? 1.04 : r.gearing === 'short' ? 0.965 : 1) * (r.surgeT > 0 ? 1.08 : 1) * (1 + 0.03 * r.pace) * (r.pushT > 0 ? 1.12 : 1) * (1 - r.damage / 400) * (r.aero ? 0.97 : 1);
   const cornerGrip = (r) => (8 + tireGrip(r) + stat(r, 'ctl') * 0.5) * Math.sqrt(weightF(r)) * (r.aero ? 1.05 : 1) * (r.pushT > 0 ? 1.07 : 1) * (r.mistakeT > 0 ? 0.8 : 1);
   // How well this driver and car drift (about 0–12): skill, layout, and light cars slide more.
   const driftAbility = (r) => stat(r, 'dft') + DRIVE_DRIFT[r.drive] + (has(r, 'drift_king') ? 2 : 0) + (weightF(r) - 1) * 4 - (wet ? 1 : 0) + (ICE ? 2 : 0);
   // Power-to-weight decides how much a climb slows you; descents give a little back.
   const slopeF = (r, d) => {
     const g = grade[idxAt(d + 3)];
-    return g > 0 ? 1 - g * (2.4 - stat(r, 'eng') * 0.13 - (r.turbo || 0) * 0.1) * (r.weight / 1150) : 1 - g * 0.9;
+    return g > 0 ? 1 - g * (2.4 - stat(r, 'eng') * 0.13 - (r.turbo || 0) * 0.1 - (r.gearing === 'short' ? 0.35 : r.gearing === 'long' ? -0.25 : 0)) * (r.weight / 1150) : 1 - g * 0.9;
   };
   function targetSpeed(r) {
     let v = topSpeed(r) * slopeF(r, r.d);
@@ -314,7 +316,7 @@ export function createRace({ path, laps, entrants, weather = 'clear', qualify = 
           if (!r.isPlayer && race.green && !r.pass && r.heldT > 1.5 + (10 - r.nrv) * 0.2 && race.clock - r.lastTry > 3 + (10 - r.nrv) * 0.25
             && g < FOLLOW_GAP + 1 && overtakeChance(r, ahead) >= 56 - r.nrv * 3 && freeLane(r) !== null) attemptOvertake(r, ahead);
         } else r.heldT = 0;
-        const acc = vt > r.v ? (4 + stat(r, 'eng') * 0.35) * weightF(r) * (1 + 0.12 * (r.turbo || 0)) : -14;
+        const acc = vt > r.v ? (4 + stat(r, 'eng') * 0.35) * weightF(r) * (1 + 0.12 * (r.turbo || 0)) * (r.gearing === 'short' ? 1.18 : r.gearing === 'long' ? 0.86 : 1) : -14;
         r.v = Math.max(0, r.v + Math.sign(vt - r.v) * Math.min(Math.abs(vt - r.v), acc > 0 ? acc * dt : -acc * dt));
         // drifting: in tight bends, sideways in proportion to ability (shown on screen; wears tires)
         const i = idxAt(r.d + 2), c = curv[i], ability = driftAbility(r);

@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-070424';
-import * as S from './saves.js?v=20261205-070424';
+import { SKILLS } from './sim.js?v=20261205-070520';
+import * as S from './saves.js?v=20261205-070520';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -102,7 +102,7 @@ export function playerEntrant(p) {
   const c = p.cars[p.current];
   return {
     name: p.driver.name, isPlayer: true, model: modelOf(p.current), ...p.driver, ...carStats(p),
-    weight: carWeight(p), drive: CARS[p.current].drive, aero: c.aero, compound: c.compound, turbo: c.turbo,
+    weight: carWeight(p), drive: CARS[p.current].drive, aero: c.aero, compound: c.compound, turbo: c.turbo, gearing: c.gearing || 'mid', susp: c.susp || 'mid',
     skills: [...p.skills.equipped], damage: c.damage, style: carStyle(p),
   };
 }
@@ -125,6 +125,18 @@ export function setPaint(p, paint) { car(p).paint = paint; saveProfile(p); retur
 export function setGlowColor(p, color) { car(p).glowColor = color; saveProfile(p); return true; }
 export const DECALS = { stripes: 'Twin stripes', flames: 'Flames', bolt: 'Lightning', checker: 'Checkers', sakura: 'Sakura', tiger: 'Tiger' };
 export const DECAL_COLORS = ['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0', '#ec4899', '#e5484d'];
+// Setup: free choices that suit some roads more than others.
+export const SETUP = {
+  gearing: { label: 'Gearing', def: 'mid', options: {
+    short: { label: 'Short', what: 'Punchy out of bends and up hills; tops out sooner. Mountain passes.' },
+    mid: { label: 'Balanced', what: 'A bit of both.' },
+    long: { label: 'Long', what: 'Higher top speed, lazier out of bends. Highways and the city.' } } },
+  susp: { label: 'Suspension', def: 'mid', options: {
+    soft: { label: 'Soft', what: 'Forgiving: more grip in the wet and on ice and sand, less on dry tarmac.' },
+    mid: { label: 'Road', what: 'Middle of the road.' },
+    stiff: { label: 'Stiff', what: 'Sharp on dry tarmac, a handful in the wet.' } } },
+};
+export function setSetup(p, key, v) { if (!SETUP[key] || !SETUP[key].options[v]) return false; car(p)[key] = v; saveProfile(p); return true; }
 export const FLAMES = ['#5ed3e0', '#f08a3c', '#ec4899', '#7fd46a', '#8b5cf6', '#f2f2f5'];
 export function setFinish(p, f) { car(p).finish = f; saveProfile(p); return true; }
 export function setTint(p) { car(p).tint = car(p).tint ? 0 : 1; saveProfile(p); return true; }

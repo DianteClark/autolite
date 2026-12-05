@@ -1,4 +1,4 @@
-import * as P from './portrait.js?v=20261205-070424';
+import * as P from './portrait.js?v=20261205-070520';
 // Save slots and transfer codes. Several named profiles live in the browser's localStorage;
 // any of them can be turned into a transfer code (letters and digits in groups of five) that
 // holds the whole save, works offline, and can be typed or pasted back in on another device.
@@ -12,6 +12,7 @@ const COMPOUNDS = ['soft', 'medium', 'hard'];
 const DECALS = [null, 'stripes', 'flames', 'bolt', 'checker', 'sakura', 'tiger'];
 const DECAL_COLORS = ['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0', '#ec4899', '#e5484d'];
 const FINISH_IDS = ['gloss', 'metallic', 'pearl', 'matte'];
+const GEAR_IDS = ['mid', 'short', 'long'], SUSP_IDS = ['mid', 'soft', 'stiff'];
 const FLAME_IDS = ['#5ed3e0', '#f08a3c', '#ec4899', '#7fd46a', '#8b5cf6', '#f2f2f5'];
 const STYLES = ['balanced', 'racer', 'drifter', 'brawler', 'tactician'];
 const LOOK_KEYS = [['skin', P.SKIN], ['hair', P.HAIR], ['hairStyle', P.HAIR_STYLES], ['eyes', P.EYES], ['extra', P.EXTRAS], ['brows', P.BROWS], ['mouth', P.MOUTHS], ['jacket', P.JACKETS], ['gender', ['f', 'm']]];
@@ -72,7 +73,7 @@ function fromBase32(str) {
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v | 0));
 export function encodeSave(p) {
-  const b = [4]; // format version (2 added fame and seasons; 3 the driver's look and style, car numbers and liveries; 4 finishes, tint, spoiler style, flame colour)
+  const b = [5]; // format version (5: gearing and suspension) (2 added fame and seasons; 3 the driver's look and style, car numbers and liveries; 4 finishes, tint, spoiler style, flame colour)
   const varint = (n) => { n = Math.max(0, Math.floor(n)); do { let x = n & 127; n = Math.floor(n / 128); if (n) x |= 128; b.push(x); } while (n); };
   const name = new TextEncoder().encode(cleanName(p.driver.name) || 'Driver').slice(0, 24);
   b.push(name.length, ...name);
@@ -92,6 +93,7 @@ export function encodeSave(p) {
     b.push((c.carbonHood ? 128 : 0) | (c.carbonRoof ? 64 : 0) | Math.max(0, COMPOUNDS.indexOf(c.compound)) << 4 | Math.max(0, GLOWS.indexOf(c.glowColor)) << 2);
     b.push(Math.max(0, PAINTS.indexOf(c.paint)), clamp(c.damage, 0, 100));
     b.push(clamp(c.number || 0, 0, 99), Math.max(0, DECALS.indexOf(c.decal || null)) << 4 | Math.max(0, DECAL_COLORS.indexOf(c.decalColor)));
+    b.push(Math.max(0, GEAR_IDS.indexOf(c.gearing || 'mid')) << 2 | Math.max(0, SUSP_IDS.indexOf(c.susp || 'mid')));
     b.push(Math.max(0, FINISH_IDS.indexOf(c.finish || 'gloss')) << 6 | (c.tint ? 32 : 0) | (c.spoilerType === 'b' ? 16 : 0) | Math.max(0, FLAME_IDS.indexOf(c.flame || FLAME_IDS[0])));
   }
   const crc = crc16(b); b.push(crc >> 8, crc & 255);
@@ -112,7 +114,7 @@ export function decodeSave(code) {
   const next = () => { if (i >= b.length) throw new Error('That code is incomplete.'); return b[i++]; };
   const varint = () => { let n = 0, m = 1, x; do { x = next(); n += (x & 127) * m; m *= 128; } while (x & 128); return n; };
   const version = next();
-  if (version < 1 || version > 4) throw new Error('That code is from a newer version of the game.');
+  if (version < 1 || version > 5) throw new Error('That code is from a newer version of the game.');
   const len = next(), name = new TextDecoder().decode(Uint8Array.from(Array.from({ length: len }, next)));
   const p = { cash: varint(), races: varint(), wins: varint(), podiums: varint(), driver: { name: cleanName(name) || 'Driver' }, skills: { owned: [], equipped: [] }, cars: {} };
   if (version >= 2) { p.fame = varint(); p.seasons = varint(); p.titles = varint(); }
@@ -128,12 +130,12 @@ export function decodeSave(code) {
   CAR_IDS.forEach((id, k) => {
     if (!(cars & 1 << k)) return;
     const a = next(), c2 = next(), c3 = next(), paint = next(), damage = next();
-    const num = version >= 3 ? next() : 0, dec = version >= 3 ? next() : 0, ex = version >= 4 ? next() : 0;
+    const num = version >= 3 ? next() : 0, dec = version >= 3 ? next() : 0, su = version >= 5 ? next() : 0, ex = version >= 4 ? next() : 0;
     p.cars[id] = {
       eng: a >> 4, grip: a & 15, arm: c2 >> 4, turbo: (c2 >> 2) & 3, aero: (c2 >> 1) & 1, glow: c2 & 1,
       carbonHood: c3 >> 7 & 1, carbonRoof: c3 >> 6 & 1, compound: COMPOUNDS[(c3 >> 4) & 3] || 'medium', glowColor: GLOWS[(c3 >> 2) & 3],
       paint: PAINTS[paint] || 'stock', damage, number: num, decal: DECALS[dec >> 4] || null, decalColor: DECAL_COLORS[dec & 15] || DECAL_COLORS[0],
-      finish: FINISH_IDS[ex >> 6] || 'gloss', tint: (ex >> 5) & 1, spoilerType: (ex >> 4) & 1 ? 'b' : 'a', flame: FLAME_IDS[ex & 15] || FLAME_IDS[0],
+      gearing: GEAR_IDS[su >> 2] || 'mid', susp: SUSP_IDS[su & 3] || 'mid', finish: FINISH_IDS[ex >> 6] || 'gloss', tint: (ex >> 5) & 1, spoilerType: (ex >> 4) & 1 ? 'b' : 'a', flame: FLAME_IDS[ex & 15] || FLAME_IDS[0],
     };
   });
   if (!p.cars[p.current]) p.current = Object.keys(p.cars)[0];
