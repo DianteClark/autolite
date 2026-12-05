@@ -22,6 +22,12 @@ There is no fuel: every car always has enough for the race.
 Not built yet: the run structure (legs, unlocks), driver perks, rival identities that persist,
 and elevation on mountain roads.
 
+Overtaking needs room: the car being passed moves over, so a pass needs the road to stay about
+two cars wide for the next ~14 m (three wide if someone is alongside). Every straight of 25 m or
+more is widened into a passing place, and the start is on the widest straight. The button says
+how far the next passing place is. Nitro from close behind becomes an overtake attempt (+15%);
+tucked in behind someone on a straight you get a slipstream (+6% speed).
+
 Courses are public roads, not race tracks: widths drift between one lane and about 3.5 cars,
 so on narrow stretches the field runs single file and passing has to wait for the road to open.
 

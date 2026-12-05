@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-013348';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-013348';
+import { rng } from './rng.js?v=20261205-020634';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-020634';
 
 export const STEP = 0.25; // metres between centreline samples
 
@@ -157,7 +157,7 @@ const COURSES = {
   // Climb one road with hairpins, come back down another: a narrow mountain pass.
   mountain(sc) {
     const p = samplesFromControl(stadium(120 * sc, 44 * sc, 5, 7, rng() < 0.5 ? 2 : 0, 2 + 2 * Math.floor(rng() * 2)));
-    setWidths(p, MIN_CARS_WIDE, 2.2);
+    setWidths(p, MIN_CARS_WIDE, 2.6);
     p.style = 'mountain';
     return p;
   },
@@ -173,11 +173,45 @@ const COURSES = {
   },
 };
 export function buildCourse(style, sizeKey) {
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const p = COURSES[style](SCALE[sizeKey]);
-    if (minBendRadius(p) >= MIN_BEND - 0.8 && roadClear(p)) return p;
+  let p = null;
+  for (let attempt = 0; attempt < 60 && !p; attempt++) {
+    const c = COURSES[style](SCALE[sizeKey]);
+    addPassingPlaces(c);
+    if (minBendRadius(c) >= MIN_BEND - 0.8 && roadClear(c)) p = c;
   }
-  return COURSES.island(SCALE[sizeKey]); // the polar island never crosses itself
+  if (!p) { p = COURSES.island(SCALE[sizeKey]); addPassingPlaces(p); } // the polar island never crosses itself
+  startOnWideStraight(p);
+  return p;
+}
+
+// Public roads still need somewhere to pass: every straight-ish stretch of 25 m or more is
+// widened to at least PASS_CARS cars, tapering in and out.
+export const PASS_CARS = 2.4;
+function addPassingPlaces(p) {
+  const n = p.n, bend = new Float32Array(n), need = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let dh = p.ph[(i + 8) % n] - p.ph[(i - 8 + n) % n]; bend[i] = Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh))) / 4; }
+  const run = 25 / STEP;
+  for (let i = 0; i < n; i++) {
+    let straight = true;
+    for (let k = 0; k < run && straight; k += 4) if (bend[(i + k) % n] > 0.04) straight = false;
+    if (straight) for (let k = 0; k < run; k++) need[(i + k) % n] = 1;
+  }
+  const taper = 40; // samples (10 m) to blend in and out
+  for (let i = 0; i < n; i++) {
+    let w = 0; for (let k = -taper; k <= taper; k += 4) w = Math.max(w, need[(i + k + n) % n] * (1 - Math.abs(k) / (taper + 4)));
+    p.pw[i] = Math.max(p.pw[i], CAR_W * (p.pw[i] / CAR_W + (PASS_CARS - p.pw[i] / CAR_W) * Math.min(1, w * 1.4)));
+  }
+}
+// Re-index the loop so the start line sits on the widest straight: a clean grid two abreast.
+function startOnWideStraight(p) {
+  const n = p.n; let best = 0, bestScore = -Infinity;
+  for (let i = 0; i < n; i += 4) {
+    let wmin = Infinity, bmax = 0;
+    for (let k = -120; k <= 40; k += 4) { const j = (i + k + n) % n; wmin = Math.min(wmin, p.pw[j]); let dh = p.ph[(j + 4) % n] - p.ph[j]; bmax = Math.max(bmax, Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh)))); }
+    const score = wmin - bmax * 20;
+    if (score > bestScore) { bestScore = score; best = i; }
+  }
+  for (const key of ['px', 'pz', 'ph', 'pw']) { const a = p[key]; p[key] = Float32Array.from({ length: n }, (_, i) => a[(i + best) % n]); }
 }
 
 // Road surface as one mesh: verge, edge lines, asphalt and a dashed centre line where it is wide.

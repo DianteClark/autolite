@@ -2,13 +2,13 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screen: HUD, buttons, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-013348';
-import { CAR_W, CLASSES, loadCar } from './lib/models.js?v=20261205-013348';
-import { STEP } from './lib/courses.js?v=20261205-013348';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-013348';
-import { IsoView } from './lib/view.js?v=20261205-013348';
-import { createRace, RETRY_TIME } from './game/sim.js?v=20261205-013348';
-import * as G from './game/profile.js?v=20261205-013348';
+import { setSeed, rng } from './lib/rng.js?v=20261205-020634';
+import { CAR_W, CLASSES, loadCar } from './lib/models.js?v=20261205-020634';
+import { STEP } from './lib/courses.js?v=20261205-020634';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-020634';
+import { IsoView } from './lib/view.js?v=20261205-020634';
+import { createRace, RETRY_TIME } from './game/sim.js?v=20261205-020634';
+import * as G from './game/profile.js?v=20261205-020634';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -46,12 +46,12 @@ scene.add(ground);
 const view = new IsoView();
 
 // Rings on the road under the player's car and under the rival the overtake button aims at.
-function ring(color) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+function ring(color, r0, r1, opacity) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.renderOrder = 2; m.visible = false;
   scene.add(m); return m;
 }
-const playerRing = ring(0xf5c542), targetRing = ring(0xe5484d);
+const playerRing = ring(0xf5c542, 0.95, 1.2, 0.95), targetRing = ring(0xe5484d, 0.8, 0.92, 0.6);
 // Nitro flame: a cyan cone behind the car, shared geometry.
 const flameGeo = new THREE.ConeGeometry(0.22, 0.9, 8).rotateX(-Math.PI / 2).translate(0, 0.35, -0.45);
 const flameMat = new THREE.MeshBasicMaterial({ color: 0x5ed3e0, transparent: true, opacity: 0.85 });
@@ -78,6 +78,8 @@ const looks = new Map(); // racer -> { mesh, flame, fade }
 async function buildField() {
   for (const l of looks.values()) scene.remove(l.mesh);
   looks.clear();
+  for (const dot of stripDots.values()) dot.remove();
+  stripDots.clear();
   const pool = CLASSES.sport;
   const names = [...NAMES].sort(() => rng() - 0.5);
   const [lo, hi] = G.rivalRange(profile);
@@ -119,7 +121,7 @@ function placeCar(r) {
 const CAM_MODES = ['follow', 'race', 'track'];
 const CAM_LABEL = { follow: 'Follow', race: 'Race', track: 'Track', free: 'Free' };
 let camMode = 'follow', moment = null, shake = 0;
-const followZoom = () => Math.max(1, view.bounds.w / 22); // about 22 m across the screen
+const followZoom = () => Math.max(1, view.bounds.w / 16); // about 16 m across the screen
 function keyMoment(r, secs) { moment = { r, until: race.clock + secs }; }
 function updateCamera(dt) {
   if (camMode !== 'free') {
@@ -193,8 +195,13 @@ function hud(dt) {
   setText('pos', `P${player.place || '–'}`);
   setText('field', ` / ${race.racers.filter((r) => !r.dnf).length}`);
   setText('lap', `Lap ${Math.min(laps, Math.max(1, player.lap + 1))}/${laps}`);
-  setText('speed', `${Math.round(player.v * 3.6)} km/h`);
-  setStyle('progress', 'width', `${Math.max(0, Math.min(100, ((player.lap + player.d / L) / laps) * 100)).toFixed(1)}%`);
+  setText('speed', `${Math.round(player.v * 3.6)} km/h${player.towT > 0 ? ' · slipstream' : ''}`);
+  drawStrip();
+  // time to the car ahead and behind, at the player's speed
+  const others = race.racers.filter((r) => r !== player && !r.dnf && !r.finished);
+  const near = (dir) => others.map((r) => race.gap(player, r) * dir).filter((g) => g > 0).reduce((m, g) => Math.min(m, g), Infinity);
+  const secs = (g) => (g === Infinity ? '–' : (g / Math.max(4, player.v)).toFixed(1) + 's');
+  setText('gaps', `▲ ${secs(near(1))}   ▼ ${secs(near(-1))}`);
   setText('dmgv', `${Math.round(player.damage)}%`); setStyle('dmgbar', 'width', `${Math.round(player.damage)}%`);
   // flash the position green or red when it changes
   if (lastPlace && player.place !== lastPlace && phase === 'race') {
@@ -208,14 +215,24 @@ function hud(dt) {
   setClass('risk', 'on', player.riskOn);
   // overtake button: who is ahead, the odds, and whether there is room
   target = racing ? race.carAhead(player, 7) : null;
-  if (!target) { setClass('overtake', 'off', true); setText('ot-odds', ''); setText('ot-sub', racing ? 'No one close ahead' : ''); }
-  else {
-    const room = race.freeLane(player) !== null, odds = race.overtakeChance(player, target);
-    setClass('overtake', 'off', !room || race.clock - player.lastTry < RETRY_TIME);
-    setText('ot-odds', `${odds}%`);
-    setText('ot-sub', `vs ${target.name} · ${room ? (race.isStraight(player.d) ? 'straight' : 'bend') : 'no room here'}`);
-    setText('tag', `${target.name} · ${odds}%`);
+  // three looks: ready (yellow), waiting for room (grey with how far to the next passing place),
+  // and nothing to do (grey, no odds)
+  let ready = false, odds = '', sub = racing ? 'Clear road ahead' : '';
+  if (target) {
+    const room = race.freeLane(player) !== null, pct = race.overtakeChance(player, target);
+    odds = `${pct}%`;
+    if (player.pass) sub = `Going past ${target.name}…`;
+    else if (race.clock - player.lastTry < RETRY_TIME) sub = 'Get ready…';
+    else if (room) { ready = true; sub = `vs ${target.name} · ${race.straightness(player.d) > 0.5 ? 'straight' : 'bend'}`; }
+    else {
+      const m = race.nextPassingPlace(player.d);
+      sub = `No room · ${m === Infinity ? 'road too narrow' : m < 8 ? 'opening up' : 'passing place in ' + Math.round(m / 10) * 10 + ' m'}`;
+    }
+    setText('tag', `${target.name} · ${pct}%`);
   }
+  setClass('overtake', 'off', !ready); setClass('overtake', 'wait', !!target && !ready);
+  setText('ot-odds', odds); setText('ot-sub', sub);
+  setText('nitro-lbl', ready && player.nitro > 0 ? 'Nitro pass' : 'Nitro');
   // name tag over the targeted rival
   targetRing.visible = !!target;
   setClass('tag', 'hidden', !target);
@@ -232,8 +249,27 @@ onTap('overtake', () => {
   if (race.clock - player.lastTry < RETRY_TIME) return;
   if (race.attemptOvertake(player, target) === 'blocked') toast('No room to pass here', 'bad');
 });
-onTap('nitro', () => { if (phase === 'race' && race.useNitro(player)) { toast('Nitro!', 'good'); buzz(20); } });
+onTap('nitro', () => {
+  if (phase !== 'race') return;
+  const res = race.useNitro(player);
+  if (res === 'boxed') toast('Boxed in: save nitro for a passing place', 'bad');
+  else if (res === 'boost') { toast('Nitro!', 'good'); buzz(20); }
+  else if (res === 'blocked') toast('No room to pass here', 'bad');
+});
 onTap('risk', () => { if (phase === 'race' && race.useRisk(player)) toast(`Risk ready: +${20 + player.nrv}% on your next overtake`, 'good'); });
+
+// Race strip: every car as a dot along the whole race distance, you in yellow, your target in red.
+const stripDots = new Map();
+function drawStrip() {
+  const strip = $('strip'), total = laps * path.length;
+  for (const r of race.racers) {
+    let dot = stripDots.get(r);
+    if (!dot) { dot = document.createElement('i'); strip.appendChild(dot); stripDots.set(r, dot); }
+    const pct = Math.max(0, Math.min(100, race.prog(r) / total * 100));
+    dot.style.left = pct.toFixed(2) + '%';
+    dot.className = r.isPlayer ? 'me' : r === target ? 'tgt' : r.dnf ? 'out' : '';
+  }
+}
 
 // What happened in the simulation this frame, turned into messages and camera moments.
 function handleEvents() {
@@ -351,6 +387,8 @@ function endRace() {
   const prize = G.recordRace(profile, pi + 1, player.damage, player.dnf);
   $('result-title').textContent = player.dnf ? 'Wrecked!' : pi === 0 ? 'You win!' : `You finished P${pi + 1}`;
   $('result-cash').textContent = player.dnf ? 'No prize money · the car needs repairs' : `+$${prize}${player.damage >= 1 ? ` · ${Math.round(player.damage)}% damage to repair` : ''}`;
+  const gained = player.grid - (pi + 1);
+  if (!player.dnf) $('result-cash').textContent += ` · ${gained > 0 ? `gained ${gained} place${gained > 1 ? 's' : ''}` : gained < 0 ? `lost ${-gained}` : 'held your place'}`;
   $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span>${r.name}${r.dnf ? ' · out' : ''}</li>`).join('');
   setClass('results', 'hidden', false); setClass('controls', 'hidden', true);
   targetRing.visible = false; setClass('tag', 'hidden', true);
@@ -371,6 +409,7 @@ function measure() {
   view.top = $('hud').classList.contains('hidden') ? 0 : $('hud').getBoundingClientRect().bottom - top;
   const bottomEl = !$('controls').classList.contains('hidden') ? $('controls') : !$('results').classList.contains('hidden') ? $('results') : null;
   view.bottom = bottomEl ? appH() - (bottomEl.getBoundingClientRect().top - top) : 0;
+  $('toast').style.top = `${view.top + 10}px`; // messages sit just under the HUD, off the road
 }
 addEventListener('resize', () => { renderer.setSize(appW(), appH()); measure(); });
 
@@ -405,4 +444,4 @@ await buildCourse('mountain', 'm');
 view.tx = view.bounds.cx; view.tz = view.bounds.cz; view.jump();
 requestAnimationFrame(loop);
 // for poking at the race from the browser console
-window.autolite = { get race() { return race; }, get player() { return player; }, get phase() { return phase; } };
+window.autolite = { get race() { return race; }, get player() { return player; }, get phase() { return phase; }, mesh: (r) => looks.get(r).mesh };

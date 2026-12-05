@@ -75,4 +75,4 @@ export function recordRace(p, place, damage, wrecked) {
   return prize;
 }
 // Rivals get tougher as you race more: their stats are rolled from this range.
-export function rivalRange(p) { const tier = Math.min(4, Math.floor(p.races / 3)); return [3 + tier, 7 + Math.min(2, tier)]; }
+export function rivalRange(p) { const tier = Math.min(4, Math.floor(p.races / 3)); return [3 + Math.floor(tier * 0.75), Math.min(9, 5 + tier)]; } // first races: 3–5

@@ -32,7 +32,11 @@
   #field { font-size: 14px; color: #A3A7B7; }
   #lap { font-size: 13px; font-weight: 700; color: #A3A7B7; }
   .track { height: 6px; background: #343745; border-radius: 3px; overflow: hidden; }
-  #progress { height: 100%; width: 0; background: #5ED3E0; }
+  .strip { position: relative; height: 10px; overflow: visible; background: #343745; }
+  .strip i { position: absolute; top: 1px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #A3A7B7; }
+  .strip i.me { background: #F5C542; z-index: 2; width: 10px; height: 10px; top: 0; margin-left: -5px; }
+  .strip i.tgt { background: #E5484D; z-index: 1; } .strip i.out { background: #555; }
+  .gaps { font-size: 11px; color: #A3A7B7; text-align: center; font-variant-numeric: tabular-nums; white-space: pre; }
   .bars { font-size: 11px; color: #A3A7B7; }
   .bars div > span { display: flex; justify-content: space-between; margin-bottom: 3px; }
   .bars .track { height: 6px; }
@@ -45,6 +49,8 @@
   #controls button { height: 56px; border-radius: 8px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-size: 16px; font-weight: 800; }
   #controls button b { font-weight: 600; color: #A3A7B7; margin-left: 6px; }
   #controls button.off { opacity: 0.45; }
+  #overtake.off { background: #343745 !important; color: #A3A7B7 !important; opacity: 1 !important; }
+  #overtake.wait #ot-odds { color: #F2F2F5; }
   #controls button:active:not(.off), #cam:active { transform: scale(0.97); }
   #overtake { grid-column: 1 / -1; height: 72px !important; background: #F5C542 !important; color: #16171F !important; border: 0 !important;
     display: flex; align-items: center; justify-content: space-between; padding: 0 18px; text-align: left; }
@@ -53,9 +59,9 @@
   #nitro { border-color: #5ED3E0 !important; color: #5ED3E0 !important; }
   #risk.on { border-color: #F5C542 !important; color: #F5C542 !important; }
 
-  #toast { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(0.9); padding: 10px 16px; border-radius: 8px;
+  #toast { position: absolute; left: 50%; top: 120px; transform: translate(-50%, 0) scale(0.92); padding: 7px 12px; border-radius: 8px; font-size: 14px;
     background: #16171FE6; font-weight: 800; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; white-space: nowrap; }
-  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
   #toast.good { color: #7FD46A; } #toast.bad { color: #F0646C; }
   #tag { position: absolute; left: 0; top: 0; padding: 4px 8px; border-radius: 6px; background: #E5484D; color: #fff;
     font-size: 12px; font-weight: 800; pointer-events: none; white-space: nowrap; }
@@ -112,7 +118,8 @@
     <div id="lapbox"><span id="lap"></span><span id="speed"></span></div>
     <button id="cam" type="button" aria-label="Camera view">Follow</button>
   </div>
-  <div class="track"><div id="progress"></div></div>
+  <div id="strip" class="track strip" aria-label="Race positions"></div>
+  <div id="gaps" class="gaps"></div>
   <div class="bars">
     <div><span>DAMAGE <b id="dmgv"></b></span><div class="track"><div id="dmgbar"></div></div></div>
   </div>
@@ -120,7 +127,7 @@
 
 <div id="controls" class="hidden">
   <button id="overtake" type="button"><span>Overtake<small id="ot-sub"></small></span><span id="ot-odds"></span></button>
-  <button id="nitro" type="button">Nitro<b id="nitro-n">×2</b></button>
+  <button id="nitro" type="button"><span id="nitro-lbl">Nitro</span><b id="nitro-n">×2</b></button>
   <button id="risk" type="button">Risk<b id="risk-n">×1</b></button>
 </div>
 
@@ -170,6 +177,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-013348"></script>
+<script type="module" src="src/race.js?v=20261205-020634"></script>
 </body>
 </html>
