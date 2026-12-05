@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-064435';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-064435';
+import { rng } from './rng.js?v=20261205-064811';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-064811';
 
 export const STEP = 0.25; // metres between centreline samples
 
@@ -285,8 +285,13 @@ export function roadMesh(path) {
   const C = { verge: new THREE.Color({ snow: 0xdfe6ee, city: 0x6a6d78, desert: 0xc89a62 }[path.style] || 0xd8c08a), white: new THREE.Color(0xeeeef4), asphalt: new THREE.Color(0x4a4c5a), yellow: new THREE.Color(0xf5c542) };
   const pos = [], col = [];
   const every = 4; // one cross-section per metre
-  const cross = (i) => {
+  const checker = (i, o) => ((Math.floor((o + 9) / 0.45) + Math.floor(i * STEP / 0.45)) % 2 ? C.white : new THREE.Color(0x16171f));
+  const cross = (i, start = false) => {
     const hw = path.pw[i] / 2, wide = path.pw[i] >= 2.2 * CAR_W, dash = Math.floor(i * STEP / 1.5) % 2 === 0;
+    if (start) { // the start/finish line: a checkered band across the road
+      const segs = [[-hw - 0.5, -hw, C.verge]]; for (let k = 0; k < 8; k++) segs.push([-hw + k * hw / 4, -hw + (k + 1) * hw / 4, checker(i, k * 0.45)]);
+      segs.push([hw, hw + 0.5, C.verge]); return segs;
+    }
     return [[-hw - 0.5, -hw, C.verge], [-hw, -hw + 0.12, C.white], [-hw + 0.12, -0.07, C.asphalt], [-0.07, 0.07, wide && dash ? C.yellow : C.asphalt],
       [0.07, hw - 0.12, C.asphalt], [hw - 0.12, hw, C.white], [hw, hw + 0.5, C.verge]];
   };
@@ -296,7 +301,7 @@ export function roadMesh(path) {
   for (let i = 0; i < path.n; i += every) {
     const j = (i + every) % path.n;
     if (inGap(path, i) || inGap(path, j)) continue; // the broken bridge: nothing to drive on
-    const a = cross(i), b = cross(j);
+    const st = !!path.py && i < 8, a = cross(i, st), b = cross(j, st);
     if (inTunnel(path, i)) for (const c of a) if (c[2] === C.asphalt) c[2] = dark;
     for (let s = 0; s < a.length; s++) {
       const p0 = pt(i, a[s][0]), p1 = pt(i, a[s][1]), q0 = pt(j, b[s][0]), q1 = pt(j, b[s][1]);

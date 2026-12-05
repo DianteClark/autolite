@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-064435';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-064435';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-064435';
+import { rng } from './rng.js?v=20261205-064811';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-064811';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-064811';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -107,6 +107,7 @@ async function buildRoadTrack(style, opts) {
   if (S === 'city') { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, py[i]); base.fill(lo); }
   const samp = []; for (let i = 0; i < n; i += 8) samp.push([path.px[i], path.pz[i], base[i], path.pw[i] / 2, i]);
   const gapAt = (path.jumps || []).map((j) => { const m = (j.crest + Math.round((j.end - j.crest + n) % n / 2)) % n; return [path.px[m], path.pz[m]]; });
+  const ta = rng() * Math.PI * 2, tilt = S === 'mountain' || S === 'snow' ? [Math.cos(ta) * 0.14, Math.sin(ta) * 0.14] : null, tcx = (x0 + x1) / 2, tcz = (z0 + z1) / 2;
   const G = 2.5, nx = Math.ceil((x1 - x0) / G) + 1, nz = Math.ceil((z1 - z0) / G) + 1;
   const H = new Float32Array(nx * nz);
   const groundH = (x, z) => {
@@ -118,6 +119,7 @@ async function buildRoadTrack(style, opts) {
       if (e < 40) { const w = 1 / (e * e * e * e + 0.5); wsum += w; hsum += w * sh; }
     }
     let h = (wsum ? hsum / wsum : 0) - 0.07 + look.rise(dmin);
+    if (tilt) h += Math.max(-6, Math.min(9, ((x - tcx) * tilt[0] + (z - tcz) * tilt[1]))) * Math.min(1, Math.max(0, dmin - 3) / 14); // a mountainside: up one way, down the other
     for (const [gx, gz] of gapAt) { const d = Math.hypot(gx - x, gz - z); if (d < 9) h = Math.min(h, -1.4 + d * 0.12); } // the ravine
     return h;
   };
@@ -227,11 +229,15 @@ async function buildRoadTrack(style, opts) {
     else props.push(['suburban', 'building-type-' + 'abcdefkl'[Math.floor(rng() * 8)], x, z, h + (sg > 0 ? -Math.PI / 2 : Math.PI / 2), 5]);
     k++;
   }
+  const autumn = S === 'mountain' && rng() < 0.45; // some mountain passes are in autumn colours
+  path.autumn = autumn;
   const pick = (x, z) => {
     const coastal = (S === 'island' && Math.hypot(x, z) > path.coastR(Math.atan2(z, x)) - 7) || (S === 'seaside' && z < path.seaZ + 12);
-    if (coastal) return ['tree_palm', 'tree_palmTall', 'tree_palmBend', 'rock_largeA'][Math.floor(rng() * 4)];
-    if (S === 'mountain' || S === 'snow') return ['tree_pineDefaultA', 'tree_pineDefaultA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 5)];
-    if (S === 'desert') return ['cactus_tall', 'cactus_short', 'rock_tallA', 'rock_tallB', 'rock_largeC', 'rock_largeA'][Math.floor(rng() * 6)];
+    if (coastal) return ['tree_palm', 'tree_palmTall', 'tree_palmBend', 'tree_palmDetailedTall', 'tree_palmDetailedShort', 'rock_largeA'][Math.floor(rng() * 6)];
+    if (autumn) return ['tree_default_fall', 'tree_oak_fall', 'tree_fat_fall', 'tree_cone_fall', 'tree_pineTallA', 'rock_tallA'][Math.floor(rng() * 6)];
+    if (S === 'snow') return ['tree_pineTallA', 'tree_pineTallB', 'tree_pineRoundA', 'tree_pineRoundC', 'tree_pineDefaultA', 'rock_largeB'][Math.floor(rng() * 6)];
+    if (S === 'mountain') return ['tree_pineDefaultA', 'tree_pineTallA', 'tree_pineRoundA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 6)];
+    if (S === 'desert') return ['cactus_tall', 'cactus_short', 'rock_tallA', 'rock_tallB', 'rock_largeC', 'stone_tallB', 'stone_tallE'][Math.floor(rng() * 7)];
     if (S === 'city') return ['tree_default', 'plant_bushLarge'][Math.floor(rng() * 2)];
     return ['tree_default', 'tree_oak', 'tree_pineDefaultA', 'plant_bushLarge', 'rock_largeB'][Math.floor(rng() * 5)];
   };
@@ -239,7 +245,7 @@ async function buildRoadTrack(style, opts) {
     let x, z;
     if (k % 5 < 3) { const b = beside(2, 16); if (!b) continue; ({ x, z } = b); }
     else { x = x0 + rng() * (x1 - x0); z = z0 + rng() * (z1 - z0); if (sea(x, z) || nearRoad(x, z, 1.5)) continue; }
-    const m = pick(x, z), s = m.startsWith('plant') ? 4 : m.startsWith('rock') ? 2.6 : m.startsWith('cactus') ? 3.4 : 3.2;
+    const m = pick(x, z), s = m.startsWith('plant') ? 4 : m.startsWith('rock') ? 2.6 : m.startsWith('stone_tall') ? 4.5 : m.startsWith('cactus') ? 3.4 : m.includes('pineTall') ? 3.6 : 3.2;
     props.push(['nature', m, x, z, rng() * 6, s * (0.8 + rng() * 0.5)]); k++;
   }
   const cover = S === 'mountain' ? ['grass_large', 'grass_large', 'rock_smallA', 'log', 'mushroom_redGroup', 'plant_bush', 'flower_purpleA']
@@ -290,6 +296,34 @@ async function buildRoadTrack(style, opts) {
     }
     i += inTown ? 72 : 112;
   }
+  // ---- the start: grandstands, pit tents and flags along the start straight ----
+  const facing = (h, sg) => Math.atan2(-sg * Math.cos(h), sg * Math.sin(h)); // turn a prop on side sg to face the road
+  for (let k = -3; k <= 4; k++) {
+    const i = (k * 28 + n) % n, h = path.ph[i];
+    for (const sg of [-1, 1]) {
+      const off = path.pw[i] / 2 + (k % 2 ? 3.4 : 3.0), x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
+      if (sea(x, z) || nearRoad(x, z, 2.2)) continue;
+      const kind = sg < 0 ? (k === 0 || k === 1 ? 'grandstand-roof' : 'grandstand') : (k % 2 ? 'tent-open-wide' : 'pitstop-garage-open');
+      props.push(['race', kind, x, z, facing(h, sg), 1.6]);
+    }
+    if (k === -3 || k === 4) for (const sg of [-1, 1]) { const o = path.pw[i] / 2 + 0.8; props.push(['race', 'flag-green', path.px[i] + sg * o * Math.cos(h), path.pz[i] - sg * o * Math.sin(h), h, 1.4, py[i]]); }
+  }
+  // ---- landmarks by place ----
+  const scatter = (count, lo, hi, make) => { for (let k = 0, t = 0; k < count && t < count * 20; t++) { const b = beside(lo, hi); if (b) { make(b); k++; } } };
+  if (S === 'lake') { // lilies on the water and a campsite on the shore
+    for (let k = 0; k < 40; k++) { const t = rng() * Math.PI * 2, r = path.lakeR(t) - 3 - rng() * 8; props.push(['nature', rng() < 0.5 ? 'lily_large' : 'lily_small', r * Math.cos(t), r * Math.sin(t), rng() * 6, 3, -0.02]); }
+    scatter(1, 6, 9, (b) => { props.push(['nature', 'tent_detailedOpen', b.x, b.z, rng() * 6, 4.5], ['nature', 'campfire_logs', b.x + 2, b.z + 1.5, 0, 3]); });
+  }
+  if (S === 'island' || S === 'seaside') { // beach umbrellas on the sand
+    for (let k = 0, t = 0; k < 14 && t < 400; t++) {
+      const x = x0 + rng() * (x1 - x0), z = z0 + rng() * (z1 - z0);
+      const onBeach = S === 'island' ? Math.abs(Math.hypot(x, z) - path.coastR(Math.atan2(z, x)) - 0.6) < 1.4 : Math.abs(z - (path.seaZ + 1.5)) < 1.2;
+      if (onBeach && !nearRoad(x, z, 2)) { props.push(['city', rng() < 0.5 ? 'detail-parasol-a' : 'detail-parasol-b', x, z, rng() * 6, 5, 0]); k++; }
+    }
+  }
+  if (S === 'desert') scatter(4, 6, 14, (b) => { // ruins in the sand
+    for (let k = 0; k < 3; k++) props.push(['nature', ['statue_obelisk', 'statue_column', 'statue_columnDamaged'][Math.floor(rng() * 3)], b.x + (rng() - 0.5) * 5, b.z + (rng() - 0.5) * 5, rng() * 6, 4 + rng() * 2]);
+  });
   // start gantry spanning the road
   props.push(['race', 'gantry-lights', path.px[0], path.pz[0], path.ph[0], Math.max(0.6, (path.pw[0] + 1.2) / 5), py[0]]);
   await addProps(props);

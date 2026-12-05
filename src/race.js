@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-064435';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-064435';
-import { STEP } from './lib/courses.js?v=20261205-064435';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-064435';
-import { IsoView } from './lib/view.js?v=20261205-064435';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-064435';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-064435';
+import { setSeed, rng } from './lib/rng.js?v=20261205-064811';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-064811';
+import { STEP } from './lib/courses.js?v=20261205-064811';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-064811';
+import { IsoView } from './lib/view.js?v=20261205-064811';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-064811';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-064811';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-064435';
-import * as G from './game/profile.js?v=20261205-064435';
-import * as S from './game/saves.js?v=20261205-064435';
-import * as SN from './game/season.js?v=20261205-064435';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-064435';
-import { createAudio } from './game/audio.js?v=20261205-064435';
+import { createFx } from './game/fx.js?v=20261205-064811';
+import * as G from './game/profile.js?v=20261205-064811';
+import * as S from './game/saves.js?v=20261205-064811';
+import * as SN from './game/season.js?v=20261205-064811';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-064811';
+import { createAudio } from './game/audio.js?v=20261205-064811';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -450,7 +450,8 @@ function hud(dt) {
   if (target) {
     const g = looks.get(target).group;
     tmp.set(g.position.x, g.position.y + 1.6, g.position.z).project(view.camera);
-    $('tag').style.transform = `translate(${((tmp.x + 1) / 2 * appW()).toFixed(0)}px, ${((1 - tmp.y) / 2 * appH()).toFixed(0)}px) translate(-50%, -100%)`;
+    const tx = Math.max(54, Math.min(appW() - 54, (tmp.x + 1) / 2 * appW())), ty = Math.max(view.top + 24, (1 - tmp.y) / 2 * appH());
+    $('tag').style.transform = `translate(${tx.toFixed(0)}px, ${ty.toFixed(0)}px) translate(-50%, -100%)`;
     targetRing.position.set(g.position.x, roadY(target.d) + 0.03, g.position.z);
   }
 }
@@ -937,14 +938,19 @@ function nodeInfo(node) {
 let pickedNode = null;
 function drawMap() {
   const se = profile.season, M = se.map, W = 320, rowH = 46, H = M.length * rowH + 10;
-  const xy = (L, k) => [W / (M[L].length + 1) * (k + 1), H - 26 - L * rowH];
+  const xy = (L, k) => [40 + (W - 40) / (M[L].length + 1) * (k + 1), H - 26 - L * rowH];
+  let labels = '';
+  let raceNo = 0;
+  M.forEach((layer, L) => { const y = H - 26 - L * rowH; const t = layer[0].kind === 'race' ? `R${++raceNo}` : layer[0].kind === 'boss' ? '👑' : 'pit';
+    labels += `<rect x="0" y="${y - 11}" width="30" height="22" rx="6" fill="${L === se.pos.L + 1 ? '#F5C542' : '#23252F'}"/><text x="15" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="${L === se.pos.L + 1 ? '#16171F' : '#A3A7B7'}">${t}</text>`; });
   const avail = new Set(SN.nextNodes(se).map((k) => `${se.pos.L + 1}:${k}`));
   let lines = '', nodes = '';
   M.forEach((layer, L) => layer.forEach((n, k) => {
     const [x, y] = xy(L, k);
     if (L < M.length - 1) for (const j of n.links) {
       const [x2, y2] = xy(L + 1, j), taken = n.visited && M[L + 1][j].visited;
-      lines += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${taken ? '#F5C542' : '#4a4d5c'}" stroke-width="${taken ? 3 : 2}" ${taken ? '' : 'stroke-dasharray="4 4"'}/>`;
+      const my = (y + y2) / 2;
+      lines += `<path d="M${x} ${y} C${x} ${my} ${x2} ${my} ${x2} ${y2}" fill="none" stroke="${taken ? '#F5C542' : avail.has(`${L + 1}:${j}`) && (se.pos.L === L && se.pos.k === k) ? '#F2F2F5' : '#4a4d5c'}" stroke-width="${taken ? 3.5 : 2}" ${taken ? '' : 'stroke-dasharray="4 4"'}/>`;
     }
     const here = se.pos.L === L && se.pos.k === k, can = avail.has(`${L}:${k}`), sel = pickedNode && pickedNode.L === L && pickedNode.k === k;
     const col = n.kind === 'race' ? '#F5C542' : n.kind === 'boss' ? '#EC4899' : n.kind === 'duel' ? '#E5484D' : '#5ED3E0';
@@ -953,7 +959,8 @@ function drawMap() {
       <circle cx="${x}" cy="${y}" r="16" fill="${here ? col : n.visited ? '#3a3420' : '#23252F'}" stroke="${col}" stroke-width="2" opacity="${!can && !n.visited && !here && L <= se.pos.L ? 0.35 : 1}"/>
       <text x="${x}" y="${y + 6}" text-anchor="middle" font-size="17">${SN.NODE[n.kind].icon}</text></g>`;
   }));
-  $('s-map').innerHTML = `<svg viewBox="0 0 ${W} ${H}">${lines}${nodes}</svg>`;
+  $('s-map').innerHTML = `<svg viewBox="0 0 ${W} ${H}"><rect x="34" y="0" width="${W - 34}" height="${H}" rx="12" fill="#16171F"/>${labels}${lines}${nodes}</svg>
+    <div class="legend">${['race', 'shop', 'event', 'rest', 'duel', 'boss'].map((k) => `<span>${SN.NODE[k].icon} ${SN.NODE[k].label}</span>`).join('')}</div>`;
 }
 $('s-map').addEventListener('click', (e) => {
   const g = e.target.closest('.node'); if (!g) return;
