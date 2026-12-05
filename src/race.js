@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-081731';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-081731';
-import { STEP } from './lib/courses.js?v=20261205-081731';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-081731';
-import { IsoView } from './lib/view.js?v=20261205-081731';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-081731';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-081731';
+import { setSeed, rng } from './lib/rng.js?v=20261205-082437';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-082437';
+import { STEP } from './lib/courses.js?v=20261205-082437';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-082437';
+import { IsoView } from './lib/view.js?v=20261205-082437';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-082437';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-082437';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-081731';
-import * as G from './game/profile.js?v=20261205-081731';
-import * as S from './game/saves.js?v=20261205-081731';
-import * as SN from './game/season.js?v=20261205-081731';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-081731';
-import { createAudio } from './game/audio.js?v=20261205-081731';
+import { createFx } from './game/fx.js?v=20261205-082437';
+import * as G from './game/profile.js?v=20261205-082437';
+import * as S from './game/saves.js?v=20261205-082437';
+import * as SN from './game/season.js?v=20261205-082437';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-082437';
+import { createAudio } from './game/audio.js?v=20261205-082437';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -740,10 +740,11 @@ function renderGarage() {
     html = Object.entries(G.CARS).map(([id, c]) => {
       const owned = !!p.cars[id], here = p.current === id, s2 = G.carStats(p, id);
       const b = here ? btn('Driving', 'none', id, false) : owned ? btn('Drive', 'select', id) : btn(money(c.price), 'buy', id, c.price <= p.cash);
-      return `<div class="row"><div class="info"><div class="name"><span>${c.label}</span><small class="muted">${G.DRIVE_LABEL[c.drive]} · ${owned ? G.carWeight(p, id) : c.weight} kg</small></div><div class="stats3"><span>Engine ${s2.eng}</span><span>Tires ${s2.grip}</span><span>Armour ${s2.arm}</span></div><div class="what">${c.blurb}</div></div>${b}</div>`;
+      return `<div class="row"><img class="thumb" data-thumb="${id}" alt=""><div class="info"><div class="name"><span>${c.label}</span><small class="muted">${G.DRIVE_LABEL[c.drive]} · ${owned ? G.carWeight(p, id) : c.weight} kg</small></div><div class="stats3"><span>Engine ${s2.eng}</span><span>Tires ${s2.grip}</span><span>Armour ${s2.arm}</span></div><div class="what">${c.blurb}</div></div>${b}</div>`;
     }).join('');
   }
   $('g-rows').innerHTML = html;
+  document.querySelectorAll('#g-rows img[data-thumb]').forEach(async (img) => { img.src = await carThumb(img.dataset.thumb); });
   showPreview();
 }
 $('g-rows').addEventListener('click', (e) => {
@@ -767,6 +768,28 @@ $('g-rows').addEventListener('click', (e) => {
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; renderGarage(); }));
 $('g-repair').addEventListener('click', () => { if (G.repair(profile)) { audio.play('coin', { volume: 0.6 }); renderGarage(); } else if (G.repairCost(profile)) { toast('Not enough cash', 'bad'); audio.play('error', { volume: 0.6 }); } });
 
+// Little pictures of each car for the car list: rendered once each, then cached.
+const thumbs = new Map();
+let thumbR = null;
+function carThumb(id) {
+  const style = profile.cars[id] ? G.carStyle(profile, id) : {}, key = id + JSON.stringify(style);
+  if (thumbs.has(key)) return thumbs.get(key);
+  const job = (async () => {
+    if (!thumbR) {
+      const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(168, 104, false);
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.4)); const s = new THREE.DirectionalLight(0xffffff, 1.6); s.position.set(3, 5, 4); sc.add(s);
+      const cam = new THREE.PerspectiveCamera(24, 168 / 104, 0.1, 50); cam.position.set(3.4, 2.2, 3.6); cam.lookAt(0, 0.15, 0);
+      thumbR = { r, sc, cam };
+    }
+    const car = await makeCar(...G.modelOf(id), style);
+    car.group.scale.setScalar(1.6 / car.width); thumbR.sc.add(car.group);
+    thumbR.r.render(thumbR.sc, thumbR.cam); const url = thumbR.r.domElement.toDataURL();
+    thumbR.sc.remove(car.group);
+    return url;
+  })();
+  thumbs.set(key, job);
+  return job;
+}
 // A small turntable showing the current car, exactly as styled.
 const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(26, 2, 0.1, 50), car: null, key: null, spin: 0.6, drag: null };
 pv.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
