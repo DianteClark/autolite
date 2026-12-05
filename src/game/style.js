@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-074344';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-074647';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof
@@ -187,8 +187,6 @@ export async function makeCar(kit, name, style = {}) {
   }
   return { group, body, model, rear: bb.min.z, front: bb.max.z, width: model.width, height: bb.max.y };
 }
-// Whether a car can be repainted (some stock liveries, like the police car, have no single body colour).
-
 // ---- decals: race numbers and liveries, projected onto the body so they wrap its shape ----
 const decalTex = new Map(), decalGeo = new Map();
 function texFor(kind, color, number = 0, upright = false) {
@@ -203,6 +201,14 @@ function texFor(kind, color, number = 0, upright = false) {
     g.fillText(String(number), 128, 138);
   } else if (kind === 'stripes') { // top view: two bars running the length (v axis)
     c.width = 256; c.height = 512; g.fillRect(70, 0, 40, 512); g.fillRect(146, 0, 40, 512);
+  } else if (kind === 'gt') { // top view: one wide band with pinstripes either side
+    c.width = 256; c.height = 512; g.fillRect(96, 0, 64, 512); g.fillRect(76, 0, 8, 512); g.fillRect(172, 0, 8, 512);
+  } else if (kind === 'waves') { // rolling waves along the side, crest curls at the front
+    g.lineWidth = 22; g.lineCap = 'round';
+    for (let row = 0; row < 2; row++) { g.beginPath(); for (let x = 0; x <= 512; x += 4) { const y = 112 + row * 40 + Math.sin(x / 36 + row * 1.6) * 14; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+  } else if (kind === 'sun') { // a rising sun with rays fanning back along the side
+    g.beginPath(); g.arc(420, 140, 54, 0, 7); g.fill();
+    for (let k = 0; k < 9; k++) { const a = Math.PI * (0.62 + k * 0.095); g.beginPath(); g.moveTo(420, 140); g.lineTo(420 + Math.cos(a) * 520, 140 + Math.sin(a) * 520 * 0.4 - 0); g.lineTo(420 + Math.cos(a + 0.045) * 520, 140 + Math.sin(a + 0.045) * 520 * 0.4); g.closePath(); g.fill(); }
   } else if (kind === 'flames') {
     for (let k = 0; k < 6; k++) { const y = 60 + k * 26; g.beginPath(); g.moveTo(0, y - 20); g.quadraticCurveTo(220 + k * 30, y - 40, 300 + (k % 2) * 90, y); g.quadraticCurveTo(200, y + 10, 0, y + 22); g.fill(); }
   } else if (kind === 'bolt') {
@@ -243,7 +249,8 @@ function addDecals(model, bb, style, group) {
   };
   const add = (geo, tex) => { const m = new THREE.Mesh(geo, decalMat(tex)); m.renderOrder = 3; group.add(m); };
   const col = style.decalColor || '#f2f2f5';
-  if (style.decal === 'stripes') add(proj('stripes', new THREE.Vector3(0, bb.max.y, cz), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.55, Lz * 1.05, H * 1.4)), texFor('stripes', col));
+  if (style.decal === 'gt') add(proj('gt', new THREE.Vector3(0, bb.max.y, cz), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.55, Lz * 1.05, H * 1.4)), texFor('gt', col));
+  else if (style.decal === 'stripes') add(proj('stripes', new THREE.Vector3(0, bb.max.y, cz), new THREE.Euler(-Math.PI / 2, 0, 0), new THREE.Vector3(W * 0.55, Lz * 1.05, H * 1.4)), texFor('stripes', col));
   else if (style.decal) for (const sg of [-1, 1]) {
     add(proj(style.decal + sg, new THREE.Vector3(sg * bb.max.x, midY, cz), new THREE.Euler(0, sg * Math.PI / 2, 0), new THREE.Vector3(Lz * 0.9, H * 0.5, W * 0.7)), texFor(style.decal, col));
   }

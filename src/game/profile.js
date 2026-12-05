@@ -1,7 +1,7 @@
 // The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
 // kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-074344';
-import * as S from './saves.js?v=20261205-074344';
+import { SKILLS } from './sim.js?v=20261205-074647';
+import * as S from './saves.js?v=20261205-074647';
 
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
@@ -127,7 +127,7 @@ export function repair(p) { const c = repairCost(p); if (!c || !spend(p, c)) ret
 export function buyMod(p, mod) { if (!spend(p, modCost(p, mod))) return false; car(p)[mod] = (car(p)[mod] || 0) + 1; saveProfile(p); return true; }
 export function setPaint(p, paint) { car(p).paint = paint; saveProfile(p); return true; }
 export function setGlowColor(p, color) { car(p).glowColor = color; saveProfile(p); return true; }
-export const DECALS = { stripes: 'Twin stripes', flames: 'Flames', bolt: 'Lightning', checker: 'Checkers', sakura: 'Sakura', tiger: 'Tiger' };
+export const DECALS = { stripes: 'Twin stripes', flames: 'Flames', bolt: 'Lightning', checker: 'Checkers', sakura: 'Sakura', tiger: 'Tiger', gt: 'GT stripe', waves: 'Waves', sun: 'Rising sun' };
 export const DECAL_COLORS = ['#f2f2f5', '#16171f', '#f5c542', '#5ed3e0', '#ec4899', '#e5484d'];
 // Setup: free choices that suit some roads more than others.
 export const SETUP = {

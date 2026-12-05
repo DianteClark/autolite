@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-074344';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-074344';
-import { STEP } from './lib/courses.js?v=20261205-074344';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-074344';
-import { IsoView } from './lib/view.js?v=20261205-074344';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-074344';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-074344';
+import { setSeed, rng } from './lib/rng.js?v=20261205-074647';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-074647';
+import { STEP } from './lib/courses.js?v=20261205-074647';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-074647';
+import { IsoView } from './lib/view.js?v=20261205-074647';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-074647';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-074647';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-074344';
-import * as G from './game/profile.js?v=20261205-074344';
-import * as S from './game/saves.js?v=20261205-074344';
-import * as SN from './game/season.js?v=20261205-074344';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-074344';
-import { createAudio } from './game/audio.js?v=20261205-074344';
+import { createFx } from './game/fx.js?v=20261205-074647';
+import * as G from './game/profile.js?v=20261205-074647';
+import * as S from './game/saves.js?v=20261205-074647';
+import * as SN from './game/season.js?v=20261205-074647';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-074647';
+import { createAudio } from './game/audio.js?v=20261205-074647';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -1543,7 +1543,7 @@ function loop(now) {
   } else view.update(real);
   renderer.render(scene, view.camera);
   if (screen === 'garage' && pv.car) {
-    if (pv.drag === null) { pv.spin += (0.6 - pv.spin) * Math.min(1, real * 1.5); pv.car.group.rotation.y += real * pv.spin; }
+    if (pv.pose !== undefined) pv.car.group.rotation.y = pv.pose; else if (pv.drag === null) { pv.spin += (0.6 - pv.spin) * Math.min(1, real * 1.5); pv.car.group.rotation.y += real * pv.spin; }
     pv.renderer.render(pv.scene, pv.camera);
   }
   requestAnimationFrame(loop);
@@ -1568,4 +1568,4 @@ setSeed(seed);
 await startAttract();
 requestAnimationFrame(loop);
 // for poking at the race from the browser console
-window.autolite = { openGarage: () => openGarage(), renderGarage: () => renderGarage(), get race() { return race; }, get path() { return path; }, get profile() { return profile; }, view, setCam: (m) => setCam(m), startDuel: (s) => startDuel(s), get player() { return player; }, get phase() { return phase; }, get screen() { return screen; }, mesh: (r) => looks.get(r).group };
+window.autolite = { pvPose: (a) => { pv.spin = 0; pv.pose = a; }, openGarage: () => openGarage(), renderGarage: () => renderGarage(), get race() { return race; }, get path() { return path; }, get profile() { return profile; }, view, setCam: (m) => setCam(m), startDuel: (s) => startDuel(s), get player() { return player; }, get phase() { return phase; }, get screen() { return screen; }, mesh: (r) => looks.get(r).group };
