@@ -4,7 +4,7 @@ A racing roguelite for mobile, built as an HTML web app with low-poly 3D art.
 Build your car and driver between legs, then watch the race and step in with
 Overtake, Nitro and Risk taps.
 
-**▶ [Play the race prototype](https://dianteclark.github.io/autolite/race.html)** ·
+**▶ [Play Autolite](https://dianteclark.github.io/autolite/)** ·
 [Stress test](https://dianteclark.github.io/autolite/stress.html) ·
 [Design notes](docs/DESIGN.md)
 
@@ -67,12 +67,14 @@ a refresh after that picks up the new build.
 
 | Path | What's there |
 | --- | --- |
-| `index.html` | The web app |
-| `race.html`, `src/race.js` | Race prototype |
+| `index.html` | Opens the app (`race.html`) |
+| `race.html`, `src/race.js` | The app: title screen, menus, profiles, settings, garage and races |
 | `stress.html`, `src/stress.js` | Performance stress test |
 | `src/game/sim.js` | The race simulation (no rendering): speeds, lanes, overtakes, results |
 | `src/game/profile.js` | Garage: cash, cars, upgrades, mods, skills, training, saving |
 | `src/game/style.js` | Car styling: repaint, carbon panels, spoiler, underglow |
+| `src/game/saves.js` | Profiles, settings, transfer codes and erase-all (all in the browser) |
+| `src/game/audio.js` | Music (synthesised live) and sound effects (`assets/audio/`) |
 | `src/game/fx.js` | Effects: tire smoke, skid marks, sparks, lights, rain |
 | `src/lib/` | Shared code: models, course generation, world building, camera |
 | `docs/DESIGN.md` | Stats, overtake formula, drivers, run structure |

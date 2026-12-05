@@ -6,9 +6,9 @@
 // dft (Drift); car eng (Engine), grip (Tires), arm (Armour); weight (kg), drive ('fwd'|'rwd'|'awd'),
 // aero (spoiler, 0/1), compound ('soft'|'medium'|'hard'), turbo (extra nitro charges),
 // skills (array of SKILLS ids), damage (% carried in from earlier races).
-import { rng } from '../lib/rng.js?v=20261205-023642';
-import { CAR_W } from '../lib/models.js?v=20261205-023642';
-import { STEP } from '../lib/courses.js?v=20261205-023642';
+import { rng } from '../lib/rng.js?v=20261205-025608';
+import { CAR_W } from '../lib/models.js?v=20261205-025608';
+import { STEP } from '../lib/courses.js?v=20261205-025608';
 
 // Lanes are -1 (one edge), 0 (middle), 1 (other edge). A car's sideways position is its lane
 // times the room the road leaves at that point, so everyone squeezes into single file where the
@@ -161,6 +161,8 @@ export function createRace({ path, laps, entrants, weather = 'clear' }) {
   // Returns 'blocked' (no room, nothing happens), 'ok' or 'fail'.
   function attemptOvertake(a, b) {
     if (a.pass) return 'blocked'; // already going past someone
+    // one move on a car at a time: a second pass would make it give way into the first passer
+    if (b.pass || race.racers.some((o) => o.pass && o.pass.b === b)) return 'blocked';
     const lane = freeLane(a);
     if (lane === null) return 'blocked';
     const chance = overtakeChance(a, b, true);

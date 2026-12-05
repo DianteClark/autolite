@@ -1,8 +1,8 @@
-// The player's garage: cash, driver, owned cars and their upgrades and styling. Saved in the
-// browser (localStorage) so it survives closing the page. No rendering or DOM here.
-import { SKILLS } from './sim.js?v=20261205-023642';
+// The player's garage: cash, driver, owned cars and their upgrades and styling. Each profile is
+// kept by saves.js (in the browser, with transfer codes). No rendering or DOM here.
+import { SKILLS } from './sim.js?v=20261205-025608';
+import * as S from './saves.js?v=20261205-025608';
 
-const KEY = 'autolite.profile.v1';
 export const MAX_STAT = 10;
 export const SKILL_SLOTS = 2;
 
@@ -40,10 +40,10 @@ export const SKILL_PRICE = { late_brake: 350, inside_line: 450, wall: 400, slip_
 export const PRIZE = [300, 220, 160, 120, 90, 70, 50, 40, 30, 20];
 
 const freshCar = () => ({ eng: 0, grip: 0, arm: 0, damage: 0, turbo: 0, aero: 0, carbonHood: 0, carbonRoof: 0, glow: 0, glowColor: GLOWS[0], paint: 'stock', compound: 'medium' });
-function fresh() {
+function fresh(name = 'Driver') {
   return {
     cash: 400, races: 0, wins: 0, podiums: 0,
-    driver: { name: 'You', rc: 4, ctl: 4, nrv: 4, dft: 3 },
+    driver: { name: S.cleanName(name) || 'Driver', rc: 4, ctl: 4, nrv: 4, dft: 3 },
     skills: { owned: [], equipped: [] },
     current: 'hatchback-sports',
     cars: { 'hatchback-sports': freshCar() },
@@ -56,12 +56,14 @@ function upgradeSave(p) {
   for (const id of Object.keys(p.cars)) p.cars[id] = { ...freshCar(), ...p.cars[id] };
   return p;
 }
-export function loadProfile() {
-  try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && p.driver && p.cars) return upgradeSave(p); } catch { /* private mode or bad data */ }
-  return fresh();
-}
-export function saveProfile(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable */ } }
-export function resetProfile() { const p = fresh(); saveProfile(p); return p; }
+// The profile being played, or null if there isn't one yet.
+export function loadProfile() { const p = S.activeProfile(); return p ? upgradeSave(p) : null; }
+export function saveProfile(p) { S.putProfile(p); }
+export function createProfile(name) { return S.addProfile(fresh(name)); }
+// Turn a transfer code into a new profile on this device (throws with a readable message).
+export function importProfile(code) { return S.addProfile(upgradeSave(S.decodeSave(code))); }
+export const transferCode = (p) => S.encodeSave(p);
+export function renameProfile(p, name) { const n = S.cleanName(name); if (!n) return false; p.driver.name = n; saveProfile(p); return true; }
 
 // ---- what the race uses ----
 export function carWeight(p, id = p.current) {

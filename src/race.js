@@ -2,15 +2,17 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // nitro and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-023642';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-023642';
-import { STEP } from './lib/courses.js?v=20261205-023642';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-023642';
-import { IsoView } from './lib/view.js?v=20261205-023642';
-import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-023642';
-import { makeCar } from './game/style.js?v=20261205-023642';
-import { createFx } from './game/fx.js?v=20261205-023642';
-import * as G from './game/profile.js?v=20261205-023642';
+import { setSeed, rng } from './lib/rng.js?v=20261205-025608';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-025608';
+import { STEP } from './lib/courses.js?v=20261205-025608';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-025608';
+import { IsoView } from './lib/view.js?v=20261205-025608';
+import { createRace, RETRY_TIME, SKILLS } from './game/sim.js?v=20261205-025608';
+import { makeCar } from './game/style.js?v=20261205-025608';
+import { createFx } from './game/fx.js?v=20261205-025608';
+import * as G from './game/profile.js?v=20261205-025608';
+import * as S from './game/saves.js?v=20261205-025608';
+import { createAudio } from './game/audio.js?v=20261205-025608';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -23,15 +25,17 @@ const LAPS = { s: 3, m: 2, l: 1, xl: 1 };
 const NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral'];
 // What the rival cars are: drive layout and weight for each model in the Sport class.
 const RIVAL_CARS = { 'race': ['rwd', 900], 'race-future': ['awd', 1000], 'sedan-sports': ['rwd', 1350], 'hatchback-sports': ['fwd', 1050] };
-let profile = G.loadProfile();
-
+let profile = G.loadProfile(); // null until a profile exists
+const settings = S.loadSettings();
+const audio = createAudio();
+audio.setVolumes(settings);
 // ---------- scene ----------
 const app = $('app');
 const appW = () => app.clientWidth, appH = () => app.clientHeight;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(appW(), appH());
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = settings.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.domElement.className = 'world';
 app.prepend(renderer.domElement);
@@ -39,7 +43,7 @@ const scene = new THREE.Scene();
 const hemi = new THREE.HemisphereLight(0xffffff, 0x5a8a50, 1.6);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.0);
-sun.castShadow = true;
+sun.castShadow = settings.shadows;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
@@ -94,9 +98,10 @@ async function buildCourse(type, size) {
 
 // ---------- field ----------
 let race = null, player = null;
+let attract = false, star = null, starUntil = 0; // attract mode: a race of rivals behind the menus
 const looks = new Map(); // racer -> car (group, flame, lights) from style.js / fx.js
 const pick = (list) => list[Math.floor(rng() * list.length)];
-async function buildField() {
+async function buildField(rivalsOnly = false) {
   for (const car of looks.values()) scene.remove(car.group);
   looks.clear();
   for (const dot of stripDots.values()) dot.remove();
@@ -104,16 +109,16 @@ async function buildField() {
   fx.clear();
   const pool = CLASSES.sport, skillIds = Object.keys(SKILLS);
   const names = [...NAMES].sort(() => rng() - 0.5);
-  const [lo, hi] = G.rivalRange(profile);
+  const [lo, hi] = profile ? G.rivalRange(profile) : [4, 7];
   const roll = () => lo + Math.floor(rng() * (hi - lo + 1));
   const entrants = [];
   for (let k = 0; k < FIELD; k++) {
-    if (k === FIELD - 4) { entrants.push(G.playerEntrant(profile)); continue; } // start near the back
+    if (!rivalsOnly && k === FIELD - 4) { entrants.push(G.playerEntrant(profile)); continue; } // start near the back
     const model = pick(pool), [drive, weight] = RIVAL_CARS[model[1]] || ['rwd', 1150];
     entrants.push({
       name: names[k], isPlayer: false, model, rc: roll(), ctl: roll(), nrv: roll(), dft: roll(), eng: roll(), grip: roll(), arm: roll(),
       drive, weight, aero: rng() < 0.3 ? 1 : 0, compound: pick(['soft', 'medium', 'medium', 'hard']),
-      skills: rng() < 0.35 + profile.races * 0.03 ? [pick(skillIds)] : [],
+      skills: rng() < 0.35 + (profile ? profile.races : 5) * 0.03 ? [pick(skillIds)] : [],
       style: { paint: rng() < 0.4 ? pick(G.PAINTS.slice(1)) : 'stock', carbonHood: rng() < 0.2, carbonRoof: rng() < 0.12, spoiler: false, glow: weather === 'night' && rng() < 0.3 ? pick(G.GLOWS) : null },
     });
     if (entrants[k].aero) entrants[k].style.spoiler = true;
@@ -129,7 +134,8 @@ async function buildField() {
     scene.add(car.group);
     looks.set(racer, car);
   }
-  race = r; player = race.racers.find((x) => x.isPlayer); // assigned last: the render loop reads them
+  race = r; player = race.racers.find((x) => x.isPlayer) || null; // assigned last: the render loop reads them
+  star = race.racers[0]; starUntil = 0;
 }
 
 // Position a car on the road, interpolating between centreline samples so it moves smoothly.
@@ -152,7 +158,7 @@ const CAM_MODES = ['follow', 'race', 'track'];
 const CAM_LABEL = { follow: 'Follow', race: 'Race', track: 'Track', free: 'Free' };
 let camMode = 'follow', moment = null, shake = 0;
 const followZoom = () => Math.max(1, view.bounds.w / 16); // about 16 m across the screen
-function keyMoment(r, secs, other = null) { moment = { r, other, until: race.clock + secs }; }
+function keyMoment(r, secs, other = null) { moment = { r, other, until: race.clock + secs }; if (attract) { star = r; starUntil = race.clock + secs + 2; } }
 function updateCamera(dt) {
   if (camMode !== 'free') {
     let zoom = 1, fx0 = view.bounds.cx, fz0 = view.bounds.cz;
@@ -161,6 +167,9 @@ function updateCamera(dt) {
     if (slow && moment && moment.other) { // slow motion: frame both cars
       const [ax, az] = at(moment.r, 0), [bx, bz] = at(moment.other, 0);
       fx0 = (ax + bx) / 2; fz0 = (az + bz) / 2; zoom = followZoom() * 1.25;
+    } else if (attract) {
+      if (race.clock > starUntil) { star = pick(race.racers.filter((r) => !r.finished)) || star; starUntil = race.clock + 7; }
+      [fx0, fz0] = at(star, 2); zoom = followZoom() * 0.85;
     } else if (camMode === 'follow') { [fx0, fz0] = at(player, 3.5); zoom = followZoom(); }
     else if (camMode === 'race' && moment && race.clock < moment.until) { [fx0, fz0] = at(moment.r, 0); zoom = followZoom() * 0.9; }
     view.tx = fx0; view.tz = fz0; view.tzoom = zoom;
@@ -219,7 +228,7 @@ function toast(text, kind) {
   const t = $('toast'); t.textContent = text; t.className = 'show ' + kind;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = ''), 1800);
 }
-const buzz = (ms) => navigator.vibrate && navigator.vibrate(ms);
+const buzz = (ms) => settings.vibrate && navigator.vibrate && navigator.vibrate(ms);
 let target = null, lastPlace = 0, placeFlash = 0;
 function hud(dt) {
   const L = path.length;
@@ -288,6 +297,7 @@ onTap('nitro', () => {
   const res = race.useNitro(player);
   if (res === 'boxed') toast('Boxed in: save nitro for a passing place', 'bad');
   else if (res === 'boost') { toast('Nitro!', 'good'); buzz(20); }
+  if (res === 'boost' || res === 'ok' || res === 'fail') audio.play('nitro', { volume: 0.6 });
   else if (res === 'blocked') toast('No room to pass here', 'bad');
 });
 onTap('risk', () => { if (phase === 'race' && race.useRisk(player)) toast(`Risk ready: +${20 + player.nrv}% on your next overtake`, 'good'); });
@@ -331,7 +341,12 @@ function slowmo(secs, scale) { warp.until = performance.now() + secs * 1000; war
 // What happened in the simulation this frame, turned into messages, effects and camera moments.
 function handleEvents() {
   for (const e of race.events) {
-    const involvesMe = (e.a && e.a.isPlayer) || (e.b && e.b.isPlayer);
+    const involvesMe = !!player && ((e.a && e.a.isPlayer) || (e.b && e.b.isPlayer));
+    if (attract) { // behind the menus: just the spectacle
+      if (e.type === 'overtake' && !e.ok) { const ga = looks.get(e.a).group.position, gb = looks.get(e.b).group.position; fx.sparks(tmp.set((ga.x + gb.x) / 2, path.y, (ga.z + gb.z) / 2)); }
+      if (e.type === 'battle' || (e.type === 'overtake' && e.ok)) keyMoment(e.a, 2.5, e.b);
+      continue;
+    }
     if (e.type === 'overtake') {
       const mine = e.a.isPlayer;
       if (!e.ok) { // the cars touch: sparks between them
@@ -345,29 +360,32 @@ function handleEvents() {
           : (e.ok ? `${e.a.name} is coming past` : `You held off ${e.a.name}`), good ? 'good' : 'bad');
         keyMoment(e.a, 2.6, e.b);
         if (mine && !e.ok) { shake = 0.35; buzz(60); }
+        if (!e.ok) audio.play('hit', { volume: 0.7 });
       } else if (Math.abs(race.gap(player, e.a)) < 25) keyMoment(e.a, 2.0, e.b);
     } else if (e.type === 'passed' && involvesMe) {
       toast(e.a.isPlayer ? `Passed ${e.b.name}!` : `${e.a.name} got past you`, e.a.isPlayer ? 'good' : 'bad');
-      if (e.a.isPlayer) buzz(25);
+      if (e.a.isPlayer) { buzz(25); audio.play('pass', { volume: 0.6 }); }
     } else if (e.type === 'skill') {
       // your own moves always get a cut-in; a rival's only when it's used on you
       if (e.a.isPlayer || (e.b && e.b.isPlayer)) {
         const s = SKILLS[e.skill];
         cutin(e.a, s.label, e.b ? (e.a.isPlayer ? `on ${e.b.name}` : 'on you') : s.what);
         if (e.a.isPlayer) slowmo(0.5, 0.5);
+        audio.play('skill', { volume: 0.5, rate: e.a.isPlayer ? 1 : 0.8 });
       }
     } else if (e.type === 'battle' && involvesMe) {
       toast('Side by side!', 'good'); keyMoment(e.a, 1.4, e.b); slowmo(1.1, 0.35);
     } else if (e.type === 'photo' && (involvesMe || e.a.place <= 3)) {
-      toast(`Photo finish! ${e.a.name === 'You' ? 'You' : e.a.name} by ${(e.margin * 1000).toFixed(0)} ms`, involvesMe && e.a.isPlayer ? 'good' : 'bad');
+      toast(`Photo finish! ${e.a.isPlayer ? 'You' : e.a.name} by ${(e.margin * 1000).toFixed(0)} ms`, involvesMe && e.a.isPlayer ? 'good' : 'bad');
       keyMoment(e.a, 1.5, e.b); slowmo(1.0, 0.25);
     } else if (e.type === 'dnf') {
-      if (e.a.isPlayer) { toast('Wrecked!', 'bad'); buzz([80, 40, 80]); setTimeout(endRace, 1500); }
+      if (e.a.isPlayer) { toast('Wrecked!', 'bad'); buzz([80, 40, 80]); audio.play('wreck'); setTimeout(endRace, 1500); }
       else toast(`${e.a.name} is out!`, 'bad');
       fx.sparks(looks.get(e.a).group.position, 40);
       keyMoment(e.a, 2.0);
     } else if (e.type === 'finish' && e.a.isPlayer) {
       toast(player.place === 1 ? 'You win!' : `Finished P${player.place}`, 'good');
+      audio.play(player.place === 1 ? 'win' : player.place <= 3 ? 'finish' : 'lose', { volume: 0.8 }); audio.engineOff();
       setTimeout(endRace, 1800);
     }
   }
@@ -436,12 +454,12 @@ $('g-rows').addEventListener('click', (e) => {
     mod: () => G.buyMod(p, key), paint: () => G.setPaint(p, key), glowc: () => G.setGlowColor(p, key), compound: () => G.setCompound(p, key),
     skill: () => G.buySkill(p, key), equip: () => G.toggleSkill(p, key) || (toast(`Only ${G.SKILL_SLOTS} skills at once: unequip one first`, 'bad'), true), none: () => true,
   };
-  if (!actions[act]()) toast('Not enough cash', 'bad');
+  const cash = p.cash;
+  if (!actions[act]()) { toast('Not enough cash', 'bad'); audio.play('error', { volume: 0.6 }); } else if (p.cash < cash) audio.play('coin', { volume: 0.6 });
   renderGarage();
 });
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; renderGarage(); }));
-$('g-repair').addEventListener('click', () => { if (G.repair(profile)) renderGarage(); else if (G.repairCost(profile)) toast('Not enough cash', 'bad'); });
-$('g-reset').addEventListener('click', () => { if (confirm('Start over? Your cash, cars and upgrades will be reset.')) { profile = G.resetProfile(); renderGarage(); } });
+$('g-repair').addEventListener('click', () => { if (G.repair(profile)) { audio.play('coin', { volume: 0.6 }); renderGarage(); } else if (G.repairCost(profile)) { toast('Not enough cash', 'bad'); audio.play('error', { volume: 0.6 }); } });
 
 // A small turntable showing the current car, exactly as styled.
 const pv = { renderer: new THREE.WebGLRenderer({ canvas: $('preview'), antialias: true, alpha: true }), scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(30, 150 / 102, 0.1, 50), car: null, key: null };
@@ -462,10 +480,39 @@ async function showPreview() {
 }
 
 // ---------- flow ----------
-let phase = 'menu', countdown = -2;
+// Screens: title → menu → garage → race → results → garage … Behind every menu a race of rivals
+// runs by itself (attract mode), so the app always has something moving.
+const SCREENS = ['title', 'menu', 'newname', 'profiles', 'pdetail', 'settings', 'credits', 'garage', 'results'];
+let screen = 'title';
+function show(id) {
+  screen = id;
+  for (const s of SCREENS) setClass(s, 'hidden', s !== id);
+  if (id === 'garage') { renderGarage(); $('g-name').textContent = profile.driver.name; }
+  measure();
+}
+let phase = 'attract', countdown = -2, lastBeep = 0, attractBusy = false;
+async function startAttract() {
+  if (attractBusy) return;
+  attractBusy = true; attract = true; phase = 'attract';
+  setClass('hud', 'hidden', true); setClass('controls', 'hidden', true); setClass('count', 'hidden', true);
+  playerRing.visible = false; targetRing.visible = false; setClass('tag', 'hidden', true); setClass('speedlines', 'on', false);
+  audio.engineOff();
+  setSeed(seed++);
+  weather = pick(['clear', 'clear', 'night', 'rain']); applyWeather(weather);
+  await buildCourse(pick(['mountain', 'lake', 'seaside', 'island', 'circuit']), 'm');
+  await buildField(true);
+  race.racers.forEach(placeCar);
+  moment = null; setCam('follow');
+  const g = looks.get(star).group;
+  view.tx = g.position.x; view.tz = g.position.z; view.tzoom = followZoom() * 0.85; view.jump();
+  fx.setWeather(weather, g.position);
+  attractBusy = false; measure();
+}
 async function newRace() {
-  phase = 'loading';
-  setClass('garage', 'hidden', true); setClass('results', 'hidden', true); setClass('loading', 'hidden', false);
+  if (attractBusy) return;
+  phase = 'loading'; attract = false;
+  for (const s of SCREENS) setClass(s, 'hidden', true);
+  setClass('loading', 'hidden', false);
   setSeed(seed++);
   const w = $('weather').value;
   weather = w === 'random' ? pick(['clear', 'clear', 'rain', 'night']) : w;
@@ -481,12 +528,14 @@ async function newRace() {
   setClass('loading', 'hidden', true); setClass('hud', 'hidden', false); setClass('controls', 'hidden', false);
   playerRing.visible = true;
   measure();
-  phase = 'countdown'; countdown = 3.5;
+  phase = 'countdown'; countdown = 3.5; lastBeep = 0;
+  audio.music('race'); audio.engineOn();
   if (weather !== 'clear') toast(weather === 'rain' ? 'Rain: less grip for everyone' : 'Night race', 'good');
 }
 function endRace() {
   if (phase === 'done') return;
   phase = 'done';
+  audio.engineOff();
   const rows = race.standings(), pi = rows.indexOf(player);
   const prize = G.recordRace(profile, pi + 1, player.damage, player.dnf);
   $('result-title').textContent = player.dnf ? 'Wrecked!' : pi === 0 ? 'You win!' : `You finished P${pi + 1}`;
@@ -494,18 +543,138 @@ function endRace() {
   const gained = player.grid - (pi + 1);
   if (!player.dnf) $('result-cash').textContent += ` · ${gained > 0 ? `gained ${gained} place${gained > 1 ? 's' : ''}` : gained < 0 ? `lost ${-gained}` : 'held your place'}`;
   $('result-list').innerHTML = rows.map((r, k) => `<li class="${r.isPlayer ? 'me' : ''}"><span>${k + 1}</span>${r.name}${r.skills.length ? ` <small class="muted">${SKILLS[r.skills[0]].label}</small>` : ''}${r.dnf ? ' · out' : ''}</li>`).join('');
-  setClass('results', 'hidden', false); setClass('controls', 'hidden', true);
+  setClass('controls', 'hidden', true);
   targetRing.visible = false; setClass('tag', 'hidden', true); setClass('speedlines', 'on', false);
-  measure();
+  if (prize) setTimeout(() => audio.play('coin', { volume: 0.7 }), 600);
+  show('results');
 }
 $('start').addEventListener('click', newRace);
 $('again').addEventListener('click', newRace);
 $('setup').addEventListener('click', openGarage);
 function openGarage() {
-  setClass('results', 'hidden', true); setClass('hud', 'hidden', true); setClass('controls', 'hidden', true);
-  playerRing.visible = false; phase = 'menu';
-  renderGarage(); setClass('garage', 'hidden', false); measure();
+  audio.music('title');
+  setClass('hud', 'hidden', true); setClass('controls', 'hidden', true);
+  show('garage');
+  if (!attract) startAttract();
 }
+
+// title: the first tap also unlocks sound (browsers need a tap before audio may play)
+function leaveTitle() {
+  if (screen !== 'title') return;
+  audio.unlock(); audio.music('title'); audio.play('confirm', { volume: 0.7 });
+  profile ? showMenu() : show('newname');
+}
+$('title').addEventListener('pointerdown', leaveTitle);
+addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') leaveTitle(); });
+// every button clicks
+app.addEventListener('pointerdown', (e) => { if (e.target.closest('button') && screen !== 'title') audio.play('click', { volume: 0.35 }); }, true);
+
+const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+const hueOf = (n) => [...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+function avatar(el, name) { el.textContent = initials(name); el.style.background = `hsl(${hueOf(name)} 70% 62%)`; }
+function showMenu() {
+  avatar($('m-avatar'), profile.driver.name);
+  $('m-name').textContent = profile.driver.name;
+  $('m-stats').textContent = `$${profile.cash.toLocaleString('en-US')} · ${profile.races} races · ${profile.wins} wins`;
+  $('m-play').textContent = profile.races ? 'Continue' : 'Play';
+  show('menu');
+}
+$('m-play').addEventListener('click', openGarage);
+$('m-profile').addEventListener('click', showProfiles);
+$('m-profiles').addEventListener('click', showProfiles);
+$('m-settings').addEventListener('click', showSettings);
+$('m-credits').addEventListener('click', () => show('credits'));
+$('g-back').addEventListener('click', showMenu);
+document.querySelectorAll('#profiles .back, #settings .back, #credits .back').forEach((b) => b.addEventListener('click', () => { audio.play('back', { volume: 0.5 }); profile ? showMenu() : show('newname'); }));
+document.querySelector('#pdetail .back').addEventListener('click', () => { audio.play('back', { volume: 0.5 }); showProfiles(); });
+
+// first run
+function createFrom(input) {
+  const name = S.cleanName($(input).value);
+  if (!name) { toast('Type a name first', 'bad'); audio.play('error', { volume: 0.6 }); return; }
+  profile = G.createProfile(name); $(input).value = '';
+  audio.play('confirm', { volume: 0.7 }); showMenu();
+}
+$('nn-go').addEventListener('click', () => createFrom('nn-input'));
+$('nn-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') createFrom('nn-input'); });
+$('nn-import').addEventListener('click', showProfiles);
+
+// profiles
+function showProfiles() {
+  const list = S.listProfiles(), active = profile ? profile.id : null;
+  $('p-list').innerHTML = list.length ? list.map((p) => { const id = p.id; return `<button type="button" class="row prow ${id === active ? 'active' : ''}" data-id="${id}">
+    <span class="avatar" style="background:hsl(${hueOf(p.driver.name)} 70% 62%)">${initials(p.driver.name).replace(/[<&]/g, '')}</span>
+    <span class="info"><span class="name"><span>${p.driver.name.replace(/[<&]/g, '')}</span>${id === active ? '<small class="muted">playing</small>' : ''}</span>
+    <span class="what">$${p.cash.toLocaleString('en-US')} · ${p.races} races · ${p.wins} wins</span></span><span class="chev">›</span></button>`; }).join('')
+    : '<p class="small muted">No profiles on this device yet.</p>';
+  show('profiles');
+}
+let detailId = null;
+$('p-list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) showDetail(b.dataset.id); });
+function showDetail(id) {
+  const p = S.listProfiles().find((x) => x.id === id); if (!p) return showProfiles();
+  detailId = id;
+  $('pd-title').textContent = p.driver.name; $('pd-name').value = p.driver.name;
+  $('pd-code').textContent = G.transferCode(p);
+  $('pd-share').classList.toggle('hidden', !navigator.share);
+  $('pd-play').textContent = profile && profile.id === id ? 'Back to the menu' : 'Play as this driver';
+  show('pdetail');
+}
+$('p-create').addEventListener('click', () => createFrom('p-newname'));
+$('p-import').addEventListener('click', () => {
+  try {
+    profile = G.importProfile($('p-code').value); $('p-code').value = '';
+    audio.play('confirm', { volume: 0.7 }); toast(`Loaded ${profile.driver.name}`, 'good'); showMenu();
+  } catch (err) { toast(err.message, 'bad'); audio.play('error', { volume: 0.6 }); }
+});
+$('pd-rename').addEventListener('click', () => {
+  const other = S.listProfiles().find((x) => x.id === detailId); if (!other) return;
+  const target = profile && profile.id === detailId ? profile : other;
+  if (!G.renameProfile(target, $('pd-name').value)) { toast('Type a name first', 'bad'); return; }
+  toast('Saved', 'good'); showDetail(detailId);
+});
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* older browsers: fall back */ }
+  const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* nothing */ } t.remove(); return ok;
+}
+$('pd-copy').addEventListener('click', async () => {
+  const ok = await copyText($('pd-code').textContent);
+  toast(ok ? 'Code copied. Paste it somewhere safe.' : 'Copy failed: press and hold the code to copy it', ok ? 'good' : 'bad');
+});
+$('pd-share').addEventListener('click', () => {
+  const name = $('pd-title').textContent;
+  navigator.share({ title: `Autolite save · ${name}`, text: `My Autolite save (${name}). Load it from Profiles → Load a transfer code:\n${$('pd-code').textContent}` }).catch(() => {});
+});
+$('pd-play').addEventListener('click', () => { S.setActive(detailId); profile = G.loadProfile(); pv.key = null; showMenu(); });
+$('pd-delete').addEventListener('click', () => {
+  const name = $('pd-title').textContent;
+  if (!confirm(`Delete ${name}? All their progress on this device is lost unless you saved the transfer code.`)) return;
+  S.deleteProfile(detailId); profile = G.loadProfile(); pv.key = null;
+  audio.play('wreck', { volume: 0.5 });
+  profile ? showProfiles() : show('newname');
+});
+
+// settings
+function showSettings() {
+  $('s-music').value = settings.music; $('s-sfx').value = settings.sfx;
+  $('s-engine').checked = settings.engine; $('s-vibrate').checked = settings.vibrate; $('s-shadows').checked = settings.shadows;
+  $('s-erase-confirm').value = ''; $('s-erase').classList.add('off');
+  show('settings');
+}
+function saveSet() {
+  Object.assign(settings, { music: +$('s-music').value, sfx: +$('s-sfx').value, engine: $('s-engine').checked, vibrate: $('s-vibrate').checked, shadows: $('s-shadows').checked });
+  S.saveSettings(settings); audio.setVolumes(settings);
+  renderer.shadowMap.enabled = settings.shadows; sun.castShadow = settings.shadows;
+  scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+}
+['s-music', 's-sfx', 's-engine', 's-vibrate', 's-shadows'].forEach((id) => $(id).addEventListener('change', saveSet));
+$('s-sfx').addEventListener('change', () => audio.play('coin', { volume: 0.7 }));
+$('s-erase-confirm').addEventListener('input', () => $('s-erase').classList.toggle('off', $('s-erase-confirm').value.trim().toUpperCase() !== 'ERASE'));
+$('s-erase').addEventListener('click', () => {
+  if ($('s-erase-confirm').value.trim().toUpperCase() !== 'ERASE') { toast('Type ERASE first', 'bad'); return; }
+  S.wipeEverything(); location.reload();
+});
 
 function measure() {
   const top = app.getBoundingClientRect().top;
@@ -523,14 +692,23 @@ let last = performance.now();
 function loop(now) {
   const real = Math.min(0.05, (now - last) / 1000); last = now;
   const dt = real * TIMESCALE * (warp.until > now ? warp.scale : 1);
-  if (race && phase !== 'menu' && phase !== 'loading') {
+  if (race && phase === 'attract' && !attractBusy) {
+    race.step(dt); handleEvents();
+    race.racers.forEach(placeCar);
+    updateCamera(real);
+    fx.update(dt, race.racers, looks, path.y, view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
+    if (race.racers.every((r) => r.finished || r.dnf) || race.clock > 300) startAttract(); // next show
+  } else if (race && phase !== 'attract' && phase !== 'loading') {
     if (countdown > -1) {
+      const n = Math.ceil(countdown - 0.5);
+      if (phase === 'countdown' && n !== lastBeep && n <= 3) { lastBeep = n; audio.beep(n > 0 ? 660 : 1320, n > 0 ? 0.12 : 0.35, 0.3); }
       countdown -= real * TIMESCALE;
       setText('count', countdown > 0.5 ? String(Math.ceil(countdown - 0.5)) : 'GO!');
       setClass('count', 'hidden', countdown < -0.6);
       if (countdown <= 0 && phase === 'countdown') { phase = 'race'; buzz(30); }
     }
     if (phase === 'race' || phase === 'done') { race.step(dt); handleEvents(); }
+    if (phase === 'race' && !player.finished && !player.dnf) audio.engineUpdate(player.v, player.nitroT > 0);
     race.racers.forEach(placeCar);
     const pg = looks.get(player).group;
     playerRing.position.set(pg.position.x, path.y + 0.03, pg.position.z);
@@ -539,16 +717,13 @@ function loop(now) {
     fx.update(dt, race.racers, looks, path.y, view.camera.position.clone().addScaledVector(view.dir, -1500), (view.camera.right - view.camera.left));
   } else view.update(real);
   renderer.render(scene, view.camera);
-  if (phase === 'menu' && pv.car) { pv.car.group.rotation.y += real * 0.8; pv.renderer.render(pv.scene, pv.camera); }
+  if (screen === 'garage' && pv.car) { pv.car.group.rotation.y += real * 0.8; pv.renderer.render(pv.scene, pv.camera); }
   requestAnimationFrame(loop);
 }
 $('build').textContent = 'Build ' + BUILD;
-renderGarage();
 measure();
-// a course behind the menu, so the first screen is not empty
 setSeed(seed);
-await buildCourse('mountain', 'm');
-view.tx = view.bounds.cx; view.tz = view.bounds.cz; view.jump();
+await startAttract();
 requestAnimationFrame(loop);
 // for poking at the race from the browser console
-window.autolite = { get race() { return race; }, get player() { return player; }, get phase() { return phase; }, mesh: (r) => looks.get(r).group };
+window.autolite = { get race() { return race; }, get player() { return player; }, get phase() { return phase; }, get screen() { return screen; }, mesh: (r) => looks.get(r).group };

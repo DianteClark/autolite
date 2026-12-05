@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16171F">
 <link rel="icon" href="data:,">
-<title>Autolite — race</title>
+<title>Autolite</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0d0e13; color: #F2F2F5; font-family: system-ui, sans-serif; overflow: hidden;
     overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -122,6 +122,47 @@
   @keyframes rush { from { background-position: 0 0; } to { background-position: 0 97px; } }
   #app[data-weather="night"] #hud, #app[data-weather="night"] #controls { background: #0b0c12EE; }
   .link { background: none; border: 0; color: #A3A7B7; text-decoration: underline; font-size: 12px; padding: 0; }
+  /* ---- app screens ---- */
+  #title { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: calc(14vh + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, #0b0c12EE 0%, #0b0c1280 35%, #0b0c1200 55%, #0b0c12AA 100%); cursor: pointer; }
+  .logo { text-align: center; position: relative; }
+  .logo h1 { margin: 0; font-size: 64px; font-weight: 900; font-style: italic; letter-spacing: -2px; line-height: 1; transform: skewX(-8deg);
+    color: #F2F2F5; text-shadow: 0 4px 0 #0b0c12, 0 0 28px #5ED3E055; animation: logoIn 0.9s cubic-bezier(.2,.9,.3,1.2) both; }
+  .logo h1 b { color: #F5C542; text-shadow: 0 4px 0 #0b0c12, 0 0 28px #F5C54288; }
+  .logo p { margin: 10px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 6px; color: #5ED3E0; animation: fadeUp 1s 0.5s both; }
+  .logo .streak { position: absolute; left: -40%; right: -40%; top: 42%; height: 3px; background: linear-gradient(90deg, transparent, #F5C542, transparent);
+    animation: streak 2.4s 0.6s ease-in-out infinite; opacity: 0.8; }
+  .tapstart { font-weight: 800; letter-spacing: 3px; text-transform: uppercase; font-size: 15px; animation: pulse 1.6s ease-in-out infinite; }
+  .ver { font-size: 11px; color: #A3A7B7; }
+  @keyframes logoIn { from { opacity: 0; transform: skewX(-8deg) translateX(-60px) scale(1.2); } to { opacity: 1; transform: skewX(-8deg); } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes streak { 0% { transform: translateX(-100%); opacity: 0; } 30% { opacity: 1; } 60%, 100% { transform: translateX(100%); opacity: 0; } }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  .topbar { display: flex; align-items: center; gap: 10px; }
+  .iconbtn { height: 36px; padding: 0 12px; border-radius: 8px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-weight: 800; font-size: 14px; }
+  .who { font-weight: 800; color: #A3A7B7; }
+  .profilechip { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: 10px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; text-align: left; }
+  .profilechip b { display: block; font-size: 17px; } .profilechip small { color: #A3A7B7; font-size: 12px; } .profilechip .chev { margin-left: auto; color: #A3A7B7; font-size: 13px; font-weight: 700; }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; color: #16171F; background: #F5C542; flex-shrink: 0; }
+  .go.big { height: 68px; font-size: 22px; letter-spacing: 1px; }
+  .center { align-self: center; }
+  .field { height: 44px; border-radius: 8px; border: 2px solid #343745; background: #16171F; color: #F2F2F5; font-size: 16px; padding: 0 12px; width: 100%; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
+  .field.code { height: auto; padding: 10px 12px; font-family: ui-monospace, Menlo, monospace; letter-spacing: 1px; resize: none; }
+  .inline { display: flex; gap: 8px; } .inline .field { flex: 1; }
+  .codebox { font-family: ui-monospace, Menlo, monospace; font-size: 17px; font-weight: 700; letter-spacing: 1.5px; line-height: 1.7; word-spacing: 4px;
+    background: #16171F; border: 2px dashed #5ED3E0; border-radius: 8px; padding: 10px 12px; color: #5ED3E0; user-select: all; -webkit-user-select: all; word-break: break-word; }
+  .slider { align-self: stretch; width: 100%; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; color: #F2F2F5; }
+  .slider input { width: 100%; accent-color: #F5C542; }
+  .sheet label.toggle, .sheet label.slider { font-size: 14px; color: #F2F2F5; font-weight: 700; } .sheet label.toggle { flex-direction: row; } .toggle { align-self: stretch; width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 700; color: #F2F2F5; min-height: 36px; }
+  .toggle input { width: 22px; height: 22px; accent-color: #F5C542; }
+  .danger, .link.danger { color: #F0646C !important; } .buy.danger { background: #E5484D; color: #fff !important; } .buy.danger.off { background: #343745; color: #A3A7B7 !important; }
+  .danger-zone { border: 1px solid #E5484D55; }
+  .prow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: #F2F2F5; font: inherit; cursor: pointer; } .prow .info { flex: 1; display: flex; flex-direction: column; gap: 2px; } .prow .name { display: flex; justify-content: space-between; font-weight: 800; } .prow .chev { color: #A3A7B7; } .prow .avatar { width: 38px; height: 38px; font-size: 15px; }
+  .prow.active { box-shadow: inset 0 0 0 2px #F5C542; }
+  #menu, #newname, #profiles, #pdetail, #settings, #credits { top: auto; max-height: calc(100% - 24px - env(safe-area-inset-top)); overflow-y: auto; }
+  #profiles, #pdetail, #settings, #credits { top: calc(12px + env(safe-area-inset-top)); }
+  #credits p { margin: 0; line-height: 1.5; font-size: 14px; color: #F2F2F5; }
   .go.alt { background: #23252F; color: #F2F2F5; border: 2px solid #343745; }
   #result-cash { font-size: 20px; font-weight: 800; color: #7FD46A; }
   #result-list { margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow: auto; font-size: 15px; }
@@ -164,7 +205,8 @@
 <div id="count" class="hidden"></div>
 <div id="loading" class="hidden">Building the course…</div>
 
-<div id="garage" class="sheet panel">
+<div id="garage" class="sheet panel hidden">
+  <div class="topbar"><button id="g-back" class="iconbtn" type="button" aria-label="Back to menu">‹ Menu</button><span id="g-name" class="who"></span></div>
   <div class="ghead">
     <div><div id="g-cash" class="cash"></div><div id="g-record" class="muted"></div></div>
     <canvas id="preview" width="220" height="150" aria-label="Your car"></canvas>
@@ -196,7 +238,96 @@
     </label>
   </div>
   <button id="start" class="go" type="button">Race</button>
-  <p class="small muted"><span id="build"></span> · <button id="g-reset" class="link" type="button">Start over</button></p>
+
+</div>
+
+<!-- title screen: logo over a live race -->
+<div id="title">
+  <div class="logo"><span class="streak"></span><h1>AUTO<b>LITE</b></h1><p>PUBLIC ROAD RACING</p></div>
+  <div class="tapstart">Tap to start</div>
+  <div class="ver"><span id="build"></span></div>
+</div>
+
+<!-- main menu -->
+<div id="menu" class="sheet panel hidden">
+  <button id="m-profile" class="profilechip" type="button"><span class="avatar" id="m-avatar"></span><span><b id="m-name"></b><small id="m-stats"></small></span><span class="chev">Switch ›</span></button>
+  <button id="m-play" class="go big" type="button">Play</button>
+  <div class="grid">
+    <button id="m-profiles" class="go alt" type="button">Profiles</button>
+    <button id="m-settings" class="go alt" type="button">Settings</button>
+  </div>
+  <button id="m-credits" class="link center" type="button">Credits</button>
+</div>
+
+<!-- first run: name your driver -->
+<div id="newname" class="sheet panel hidden">
+  <h1>Who's driving?</h1>
+  <p>Pick a name for your profile. You can change it later.</p>
+  <input id="nn-input" class="field" maxlength="14" autocomplete="off" autocapitalize="words" placeholder="Driver name" aria-label="Driver name">
+  <button id="nn-go" class="go" type="button">Let's go</button>
+  <button id="nn-import" class="link center" type="button">I have a transfer code</button>
+</div>
+
+<!-- profiles -->
+<div id="profiles" class="sheet panel hidden">
+  <div class="topbar"><button class="iconbtn back" type="button">‹ Back</button><span class="who">Profiles</span></div>
+  <div id="p-list" class="rows"></div>
+  <div class="row col">
+    <div class="name">New profile</div>
+    <div class="inline"><input id="p-newname" class="field" maxlength="14" placeholder="Driver name" aria-label="New profile name"><button id="p-create" class="buy" type="button">Create</button></div>
+  </div>
+  <div class="row col">
+    <div class="name">Load a transfer code</div>
+    <div class="what">Paste or type a code from another device. It's added as a new profile.</div>
+    <textarea id="p-code" class="field code" rows="2" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-…" aria-label="Transfer code"></textarea>
+    <button id="p-import" class="buy" type="button">Load code</button>
+  </div>
+</div>
+
+<!-- one profile: rename, transfer code, delete -->
+<div id="pdetail" class="sheet panel hidden">
+  <div class="topbar"><button class="iconbtn back" type="button">‹ Profiles</button><span class="who" id="pd-title"></span></div>
+  <div class="row col">
+    <div class="name">Name</div>
+    <div class="inline"><input id="pd-name" class="field" maxlength="14" aria-label="Profile name"><button id="pd-rename" class="buy" type="button">Save</button></div>
+  </div>
+  <div class="row col">
+    <div class="name">Transfer code</div>
+    <div class="what">Your whole save in one code. Copy it and keep it somewhere safe (notes, a message to yourself) to load this profile on another device or after clearing your browser.</div>
+    <div id="pd-code" class="codebox" aria-label="Transfer code"></div>
+    <div class="grid"><button id="pd-copy" class="buy" type="button">Copy code</button><button id="pd-share" class="buy ghost" type="button">Share…</button></div>
+  </div>
+  <button id="pd-play" class="go" type="button">Play as this driver</button>
+  <button id="pd-delete" class="link center danger" type="button">Delete this profile</button>
+</div>
+
+<!-- settings -->
+<div id="settings" class="sheet panel hidden">
+  <div class="topbar"><button class="iconbtn back" type="button">‹ Back</button><span class="who">Settings</span></div>
+  <div class="row col"><label class="slider">Music <input id="s-music" type="range" min="0" max="1" step="0.05"></label>
+    <label class="slider">Sound effects <input id="s-sfx" type="range" min="0" max="1" step="0.05"></label></div>
+  <div class="row col">
+    <label class="toggle"><span>Engine sound</span><input id="s-engine" type="checkbox"></label>
+    <label class="toggle"><span>Vibration <small class="muted">(Android)</small></span><input id="s-vibrate" type="checkbox"></label>
+    <label class="toggle"><span>Shadows <small class="muted">(off is faster)</small></span><input id="s-shadows" type="checkbox"></label>
+  </div>
+  <p class="small muted">On iPhone, sound follows the silent switch.</p>
+  <div class="row col danger-zone">
+    <div class="name">Erase all data</div>
+    <div class="what">Deletes every profile, all progress and settings on this device. Save transfer codes first if you want them back.</div>
+    <input id="s-erase-confirm" class="field" placeholder="Type ERASE to confirm" autocomplete="off" autocapitalize="characters" aria-label="Type ERASE to confirm">
+    <button id="s-erase" class="buy danger off" type="button">Erase everything</button>
+  </div>
+</div>
+
+<!-- credits -->
+<div id="credits" class="sheet panel hidden">
+  <div class="topbar"><button class="iconbtn back" type="button">‹ Back</button><span class="who">Credits</span></div>
+  <p><b>Autolite</b> — a racing roguelite prototype.</p>
+  <p>3D models, sound effects and jingles: <b>Kenney</b> (kenney.nl), CC0.</p>
+  <p>Music: synthesized live in your browser by the game.</p>
+  <p>3D engine: <b>three.js</b>, MIT licence.</p>
+  <p class="small muted">Inspired by Japanese mountain-pass racing.</p>
 </div>
 
 <div id="results" class="sheet panel hidden">
@@ -210,6 +341,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-023642"></script>
+<script type="module" src="src/race.js?v=20261205-025608"></script>
 </body>
 </html>

@@ -2,6 +2,26 @@
 
 ## Where the prototype is
 
+**App shell.** Opening the game shows a title screen over a live race of rivals (attract mode;
+the course, weather and the car the camera follows keep changing). Tapping starts the music and
+goes to the main menu: Play/Continue, Profiles, Settings, Credits. The same rival race keeps
+running behind every menu.
+
+- **Profiles**: several named drivers per device (names up to 14 letters). Each profile has
+  its own garage. Create, rename, switch, delete.
+- **Transfer codes**: a profile's whole save as one code of about 40–60 characters
+  (Crockford base32 in groups of five, with a checksum that catches typos). Copy or share it,
+  paste it on any device to load the profile there. No server: the code is the save.
+- **Settings**: music and sound volume, engine sound, vibration, shadows, and *Erase all data*
+  (type ERASE to confirm) which deletes every profile and setting on the device.
+- **Sound**: menu and race music are synthesised in the browser; Kenney sound effects for
+  taps, buying, passes, failed passes, nitro, skills, wrecks and the finish; an engine note
+  that follows your speed. On iPhone, the silent switch mutes it.
+
+**Road widths.** Single-file squeezes are short pinch points; most of every course fits two
+cars side by side (mountain pass about 12% single-file, lake 9%, island 5%, seaside 3%), and
+any straight stretch of 25 m widens to a passing place.
+
 `race.html` plays one race: 10 cars on a generated public-road course (mountain pass, lake,
 island coast, seaside highway, or a race circuit). Cars drive themselves; the player taps
 **Overtake** when stuck behind someone, and has 2 **Nitro** boosts and 1 **Risk** boost.

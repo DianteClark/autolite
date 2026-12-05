@@ -1,7 +1,7 @@
 // Course generation: public-road loops (mountain, lake, island, seaside) and Racing Kit circuits.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-023642';
-import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-023642';
+import { rng } from './rng.js?v=20261205-025608';
+import { CAR_W, MIN_CARS_WIDE, MAX_CARS_WIDE } from './models.js?v=20261205-025608';
 
 export const STEP = 0.25; // metres between centreline samples
 
@@ -77,7 +77,8 @@ function setWidths(p, minCars, maxCars, bias = null) {
   const f = widthNoise(p.n);
   const raw = new Float32Array(p.n);
   for (let i = 0; i < p.n; i++) {
-    let t = f(i); if (bias) t = bias(i, t);
+    // squeezes are short pinch points, not the norm: most of the road fits two abreast
+    let t = Math.pow(f(i), 0.45); if (bias) t = bias(i, t);
     raw[i] = minCars + (maxCars - minCars) * Math.min(1, Math.max(0, t));
   }
   const win = 60; // smooth over ~15 m so width changes read as tapers, not steps
@@ -148,7 +149,7 @@ const COURSES = {
   lake(sc) {
     const roadR = polarWobble(34 * sc, 0.32);
     const p = samplesFromPolar(roadR);
-    setWidths(p, MIN_CARS_WIDE, 3.0);
+    setWidths(p, MIN_CARS_WIDE, 3.2);
     const q = rng() * 6.28;
     p.lakeR = (t) => roadR(t) - 5 - 3 * (0.5 + 0.5 * Math.sin(4 * t + q));
     p.style = 'lake';
@@ -157,7 +158,7 @@ const COURSES = {
   // Climb one road with hairpins, come back down another: a narrow mountain pass.
   mountain(sc) {
     const p = samplesFromControl(stadium(120 * sc, 44 * sc, 5, 7, rng() < 0.5 ? 2 : 0, 2 + 2 * Math.floor(rng() * 2)));
-    setWidths(p, MIN_CARS_WIDE, 2.6);
+    setWidths(p, 1.25, 2.9);
     p.style = 'mountain';
     return p;
   },
@@ -166,7 +167,7 @@ const COURSES = {
     const D = 36 * sc;
     const p = samplesFromControl(stadium(160 * sc, D, 2, 7, 0, 2));
     let zMin = Infinity; for (let i = 0; i < p.n; i++) zMin = Math.min(zMin, p.pz[i]);
-    setWidths(p, 1.2, MAX_CARS_WIDE, (i, t) => (p.pz[i] < zMin + D * 0.3 ? 0.85 + 0.15 * t : t * 0.55));
+    setWidths(p, 1.2, MAX_CARS_WIDE, (i, t) => (p.pz[i] < zMin + D * 0.3 ? 0.85 + 0.15 * t : 0.15 + t * 0.6));
     p.seaZ = zMin - 7;
     p.style = 'seaside';
     return p;

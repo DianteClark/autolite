@@ -1,0 +1,122 @@
+// Save slots and transfer codes. Several named profiles live in the browser's localStorage;
+// any of them can be turned into a transfer code (letters and digits in groups of five) that
+// holds the whole save, works offline, and can be typed or pasted back in on another device.
+
+const STORE = 'autolite.saves.v2', OLD = 'autolite.profile.v1', SETTINGS = 'autolite.settings';
+const CAR_IDS = ['hatchback-sports', 'sedan-sports', 'race', 'race-future'];
+const SKILL_IDS = ['late_brake', 'inside_line', 'wall', 'slip_master', 'drift_king', 'zone'];
+const PAINTS = ['stock', '#e5484d', '#f08a3c', '#f5c542', '#7fd46a', '#3ec7c2', '#3b82f6', '#8b5cf6', '#ec4899', '#f2f2f5', '#2a2c35'];
+const GLOWS = ['#5ed3e0', '#ec4899', '#7fd46a', '#f5c542'];
+const COMPOUNDS = ['soft', 'medium', 'hard'];
+export const NAME_MAX = 14;
+
+// ---------- storage ----------
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
+function store() {
+  let s = read(STORE);
+  if (!s || !s.profiles) {
+    s = { active: null, profiles: {} };
+    const old = read(OLD); // a save from before profiles existed becomes the first profile
+    if (old && old.driver) { const id = newId(); old.id = id; if (!old.driver.name || old.driver.name === 'You') old.driver.name = 'Driver'; s.profiles[id] = old; s.active = id; }
+    write(STORE, s);
+  }
+  return s;
+}
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export function listProfiles() { const s = store(); return Object.values(s.profiles).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0)); }
+export function activeProfile() { const s = store(); return s.active && s.profiles[s.active] ? s.profiles[s.active] : null; }
+export function activeId() { return store().active || null; }
+export function setActive(id) { const s = store(); if (s.profiles[id]) { s.active = id; s.profiles[id].lastPlayed = Date.now(); write(STORE, s); } }
+export function putProfile(p) { const s = store(); if (!p.id) p.id = newId(); s.profiles[p.id] = p; write(STORE, s); return p; }
+export function addProfile(p, makeActive = true) { p.id = newId(); p.lastPlayed = Date.now(); const s = store(); s.profiles[p.id] = p; if (makeActive) s.active = p.id; write(STORE, s); return p; }
+export function deleteProfile(id) { const s = store(); delete s.profiles[id]; if (s.active === id) s.active = Object.keys(s.profiles)[0] || null; write(STORE, s); }
+export function cleanName(name) { return (name || '').replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, NAME_MAX); }
+// Everything the game keeps, gone: all profiles, settings and the old single save.
+export function wipeEverything() {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('autolite.')) localStorage.removeItem(k); } catch { /* nothing to remove */ }
+}
+export function loadSettings() { return { music: 0.6, sfx: 0.8, engine: true, vibrate: true, shadows: true, ...(read(SETTINGS) || {}) }; }
+export function saveSettings(s) { write(SETTINGS, s); }
+
+// ---------- transfer codes ----------
+// The save is packed into bytes (most stats fit in half a byte), checked with a CRC, and written
+// in Crockford base-32: digits and capitals without I, L, O or U, so it reads aloud and types cleanly.
+const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function crc16(bytes) {
+  let c = 0xffff;
+  for (const b of bytes) { c ^= b << 8; for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; }
+  return c;
+}
+function toBase32(bytes) {
+  let out = '', bits = 0, val = 0;
+  for (const b of bytes) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += ALPHA[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+  if (bits) out += ALPHA[(val << (5 - bits)) & 31];
+  return out;
+}
+function fromBase32(str) {
+  const out = []; let bits = 0, val = 0;
+  for (const ch of str) {
+    const i = ALPHA.indexOf(ch); if (i < 0) throw new Error('bad character');
+    val = ((val << 5) | i) & 0xffff; bits += 5;
+    if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return out;
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v | 0));
+export function encodeSave(p) {
+  const b = [1]; // format version
+  const varint = (n) => { n = Math.max(0, Math.floor(n)); do { let x = n & 127; n = Math.floor(n / 128); if (n) x |= 128; b.push(x); } while (n); };
+  const name = new TextEncoder().encode(cleanName(p.driver.name) || 'Driver').slice(0, 24);
+  b.push(name.length, ...name);
+  varint(p.cash); varint(p.races); varint(p.wins); varint(p.podiums);
+  const d = p.driver;
+  b.push(clamp(d.rc, 0, 15) << 4 | clamp(d.ctl, 0, 15), clamp(d.nrv, 0, 15) << 4 | clamp(d.dft, 0, 15));
+  b.push(SKILL_IDS.reduce((m, s, i) => m | (p.skills.owned.includes(s) ? 1 << i : 0), 0));
+  b.push(SKILL_IDS.reduce((m, s, i) => m | (p.skills.equipped.includes(s) ? 1 << i : 0), 0));
+  b.push(CAR_IDS.reduce((m, id, i) => m | (p.cars[id] ? 1 << i : 0), 0), Math.max(0, CAR_IDS.indexOf(p.current)));
+  for (const id of CAR_IDS) {
+    const c = p.cars[id]; if (!c) continue;
+    b.push(clamp(c.eng, 0, 15) << 4 | clamp(c.grip, 0, 15));
+    b.push(clamp(c.arm, 0, 15) << 4 | clamp(c.turbo, 0, 3) << 2 | (c.aero ? 2 : 0) | (c.glow ? 1 : 0));
+    b.push((c.carbonHood ? 128 : 0) | (c.carbonRoof ? 64 : 0) | Math.max(0, COMPOUNDS.indexOf(c.compound)) << 4 | Math.max(0, GLOWS.indexOf(c.glowColor)) << 2);
+    b.push(Math.max(0, PAINTS.indexOf(c.paint)), clamp(c.damage, 0, 100));
+  }
+  const crc = crc16(b); b.push(crc >> 8, crc & 255);
+  return toBase32(b).match(/.{1,5}/g).join('-');
+}
+// Returns a profile object, or throws an Error with a message to show the player.
+export function decodeSave(code) {
+  const clean = String(code).toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (clean.length < 20) throw new Error('That code is too short. Check you copied all of it.');
+  let b;
+  try { b = fromBase32(clean); } catch { throw new Error('That code has a character that never appears in codes.'); }
+  // the CRC sits in the last two whole bytes; base-32 padding may add a partial byte after them
+  let end = b.length;
+  while (end >= 3 && crc16(b.slice(0, end - 2)) !== (b[end - 2] << 8 | b[end - 1])) end--;
+  if (end < 3) throw new Error("That code doesn't check out. A character may be mistyped.");
+  b = b.slice(0, end - 2);
+  let i = 0;
+  const next = () => { if (i >= b.length) throw new Error('That code is incomplete.'); return b[i++]; };
+  const varint = () => { let n = 0, m = 1, x; do { x = next(); n += (x & 127) * m; m *= 128; } while (x & 128); return n; };
+  if (next() !== 1) throw new Error('That code is from a newer version of the game.');
+  const len = next(), name = new TextDecoder().decode(Uint8Array.from(Array.from({ length: len }, next)));
+  const p = { cash: varint(), races: varint(), wins: varint(), podiums: varint(), driver: { name: cleanName(name) || 'Driver' }, skills: { owned: [], equipped: [] }, cars: {} };
+  let x = next(); p.driver.rc = x >> 4; p.driver.ctl = x & 15;
+  x = next(); p.driver.nrv = x >> 4; p.driver.dft = x & 15;
+  const owned = next(), equipped = next();
+  SKILL_IDS.forEach((s, k) => { if (owned & 1 << k) p.skills.owned.push(s); if (equipped & 1 << k) p.skills.equipped.push(s); });
+  const cars = next(); p.current = CAR_IDS[next()] || CAR_IDS[0];
+  CAR_IDS.forEach((id, k) => {
+    if (!(cars & 1 << k)) return;
+    const a = next(), c2 = next(), c3 = next(), paint = next(), damage = next();
+    p.cars[id] = {
+      eng: a >> 4, grip: a & 15, arm: c2 >> 4, turbo: (c2 >> 2) & 3, aero: (c2 >> 1) & 1, glow: c2 & 1,
+      carbonHood: c3 >> 7 & 1, carbonRoof: c3 >> 6 & 1, compound: COMPOUNDS[(c3 >> 4) & 3] || 'medium', glowColor: GLOWS[(c3 >> 2) & 3],
+      paint: PAINTS[paint] || 'stock', damage,
+    };
+  });
+  if (!p.cars[p.current]) p.current = Object.keys(p.cars)[0];
+  if (!p.current) throw new Error("That code doesn't contain a car.");
+  return p;
+}
