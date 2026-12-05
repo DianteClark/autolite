@@ -39,6 +39,11 @@ inspired by public roads rather than race tracks:
 - **Lake loop** — a road around a lake
 - **Island coast** — a road all the way round an island, palms by the shore
 - **Seaside highway** — a wide coastal road one way, a twisty inland road back
+- **Hairpin touge** — a pass with a long run of hairpins on both legs
+- **Forest loop** — a narrow, rolling ribbon through dense woods
+- **Snow pass** — steeper, with ice in the shade
+- **Desert canyon** — sand on the road, ruins and cactus
+- **City expressway** — elevated roads between towers
 - **Race circuit** — the Racing Kit track pieces, for comparison
 
 Roads vary between about 1 and 3.5 cars wide; cars squeeze into one file on the
