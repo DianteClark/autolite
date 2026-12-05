@@ -44,6 +44,8 @@ inspired by public roads rather than race tracks:
 - **Snow pass** — steeper, with ice in the shade
 - **Desert canyon** — sand on the road, ruins and cactus
 - **City expressway** — elevated roads between towers
+- **Cliff road** — high above the sea, in and out of rock tunnels
+- **Night harbour** — quays between container stacks and cranes
 - **Race circuit** — the Racing Kit track pieces, for comparison
 
 Roads vary between about 1 and 3.5 cars wide; cars squeeze into one file on the

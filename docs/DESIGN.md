@@ -105,7 +105,7 @@ and sand. Three commentators. Events include a car meet and a fortune teller. Bo
 race themes, night, duel), synthesized tire screech, pass whoosh and crowd cheers.
 
 **Feedback.** Running lap timer, track records per course and length, podium with portraits,
-confetti, cash count-up, speed vignette, worn-tire warning, quick duels from the garage, 24 medals. Save codes are version 7 (more cars, rims); older codes still load.
+confetti, cash count-up, speed vignette, worn-tire warning, quick duels from the garage, 24 medals. Save codes are version 8 (stacked liveries, number fonts, sponsor stickers); older codes still load.
 
 **Older season notes.** From the garage, *Start a season*: five rounds against the
 same nine rivals, led by a **nemesis** (a named ace with a title, a signature skill, a magenta
@@ -278,3 +278,28 @@ defensive (−10% on your next attempt against them).
 
 Rivals are generated: a car model, a driver, a random
 name and random stats.
+
+
+## Second December batch
+
+**Feel.** Brighter moonlit nights; street lamps on in the rain, with long reflections on the wet
+road. The follow camera looks down the road and pulls back for hairpins. Each car has an engine
+voice (V8 rumble, race scream, buzzy four). A *perfect tap*: the overtake button glows gold for
+0.8 s after a rival cracks; tapping then adds 15%. Drivers gather themselves after a mistake.
+
+**Roguelite.** Classes picked each season (Drifter, Slipstreamer, Brawler after one season,
+Blocker after a title): a starting boon, a stat lean, and a favoured boon pool. Rivals remember
+you across seasons (`profile.rivals`); up to three return, stronger, with grudges intact, and one
+with a three-season history can rise to nemesis. An unlock ladder (classes, Speedster at 1 title,
+Formula at 2, gold paint at 5 seasons, chrome at 3 titles) shows the next step on the season
+card. A weekly hunt: one seeded race a week with a rule (Glass Cars, Night Storm, Drift Kings,
+No Push, The Hunter), paying up to $1,000 and a sponsor sticker.
+
+**Content.** Cliff road (high above the sea, rock tunnels) and Night harbour (procedural
+container stacks and gantry cranes, trucks on the quay). Time trials on a fixed road per course
+and length, racing your best-lap ghost with a live gap; ghost codes (`GH1-…`) to share. Decals
+2.0: up to three stacked liveries, four number fonts, sponsor stickers.
+
+**Polish.** Photo mode after a race (orbit, filters, choose a car, clean view, save or share).
+Haptic pulses on passes (Android). A first-race tutorial: Coach Kenji pauses the race to teach
+overtakes, pressure, pace, blocking and risk (off in test runs with `?speed=`).
