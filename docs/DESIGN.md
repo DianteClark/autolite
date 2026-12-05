@@ -79,7 +79,9 @@ SUV, Sports sedan, Rally SUV, Race car, Wedge GT, Interceptor, Prototype, Speeds
 nemesis paints) in four finishes (gloss, metallic, pearl, matte), tinted windows, carbon hood and
 roof, spoiler (wing or ducktail, painted to match), underglow, boost-flame colour, race number
 (doors and roof, on the nose of open-wheelers) and nine liveries (stripes, GT stripe, flames,
-lightning, checkers, sakura, tiger, waves, rising sun) projected only onto painted body panels. **Setup** (free): gearing short/balanced/long (acceleration and hills vs top speed) and
+lightning, checkers, sakura, tiger, waves, rising sun) projected only onto painted body panels,
+and rim colours (the hubs are found inside each axle's tyre outline). The car list shows a
+rendered picture of every car, styled for the ones you own. **Setup** (free): gearing short/balanced/long (acceleration and hills vs top speed) and
 suspension soft/road/stiff (wet, ice and sand vs dry tarmac); rivals set up for the road too.
 The garage shows the car on a lit turntable you can spin.
 
@@ -90,17 +92,20 @@ A new driver whose typed name is a common first name gets a face of that name's 
 **Roads.** Ten kinds: mountain pass, hairpin touge (serpentine legs), forest loop (dense,
 rolling woods), snow pass, desert canyon, lake road, island coast, seaside highway, city
 expressway and the race circuit. Red-and-white kerbs on tight bends. Nature colours are warmed
-from Kenney's teal toward greens and greys, and every tree gets its own shade.
+from Kenney's teal toward greens and greys, and every tree gets its own shade; rocks wear sand
+in the desert and snow caps on the pass. Once the camera angle is known, tall buildings, houses
+and roadside trees on the camera's side of the road are cleared so nothing hides the race.
 
 **Atmosphere.** Fog weather (and a Mountain Mist twist), snowfall on the snow pass, dust in the
 canyon, surface-coloured drift spray, autumn mountain passes, mountainside terrain, grandstands
 and pit tents at every start with a checkered line, lake lilies and campsites, beach umbrellas,
 desert ruins, falling leaves in the woods and autumn passes, blossom by the lake, rain spray
-behind fast cars. Body roll, weight transfer and road bounce on every car. Five songs (title, two
+behind fast cars. A soft sound bed: birdsong in green places, crickets at night, wind on snow
+and sand. Three commentators. Events include a car meet and a fortune teller. Body roll, weight transfer and road bounce on every car. Five songs (title, two
 race themes, night, duel), synthesized tire screech, pass whoosh and crowd cheers.
 
 **Feedback.** Running lap timer, track records per course and length, podium with portraits,
-confetti, cash count-up, speed vignette, worn-tire warning, quick duels from the garage, 24 medals. Save codes are version 6 (more cars); older codes still load.
+confetti, cash count-up, speed vignette, worn-tire warning, quick duels from the garage, 24 medals. Save codes are version 7 (more cars, rims); older codes still load.
 
 **Older season notes.** From the garage, *Start a season*: five rounds against the
 same nine rivals, led by a **nemesis** (a named ace with a title, a signature skill, a magenta
