@@ -17,6 +17,7 @@ export const GENDER = {
   Reina: 'f', Mika: 'f', Yuna: 'f', Violet: 'f', Kiwi: 'f', Nova: 'f', Juno: 'f', Coral: 'f', Lumen: 'f',
   Kaito: 'm', Ryuji: 'm', Takeshi: 'm', Brick: 'm', Ghost: 'm', Rook: 'm', Blaze: 'm', Moss: 'm', Pike: 'm', Zed: 'm', Ash: 'm',
   Akane: 'f', Luna: 'f', Hana: 'f', Rin: 'f', Emi: 'f', Ivy: 'f', Sasha: 'f', Haruki: 'm', Jin: 'm', Daichi: 'm', Haru: 'm', Dex: 'm', Rocco: 'm', Vince: 'm', Kenta: 'm', Marco: 'm',
+  Aya: 'f', Mei: 'f', Yuki: 'f', Nadia: 'f', Tess: 'f', Zara: 'f', Kiko: 'f', Riku: 'm', Shin: 'm', Leon: 'm', Taro: 'm', Gus: 'm', Bo: 'm', Tomo: 'm',
 };
 const HAIR_F = ['long', 'bob', 'pony', 'buns', 'long', 'pony'], HAIR_M = ['spiky', 'short', 'mohawk', 'swept', 'spiky', 'short'];
 const EXTRA_F = ['none', 'none', 'none', 'earring', 'earring', 'headband', 'glasses'], EXTRA_M = ['none', 'none', 'none', 'headband', 'glasses', 'scar', 'shades', 'bandage'];

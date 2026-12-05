@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-072720';
-import { SKILLS } from './sim.js?v=20261205-072720';
+import { rng } from '../lib/rng.js?v=20261205-072807';
+import { SKILLS } from './sim.js?v=20261205-072807';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -31,7 +31,8 @@ export const NEMESES = [
   { name: 'Luna', title: 'Moonlight Drifter', skill: 'drift_king', line: 'Sideways is the only way I know.', paint: '#f2f2f5' },
 ];
 export const RIVAL_NAMES = ['Violet', 'Brick', 'Ghost', 'Kiwi', 'Nova', 'Rook', 'Juno', 'Blaze', 'Moss', 'Pike', 'Zed', 'Lumen', 'Ash', 'Coral',
-  'Hana', 'Rin', 'Emi', 'Ivy', 'Sasha', 'Daichi', 'Haru', 'Dex', 'Rocco', 'Vince', 'Kenta', 'Marco'];
+  'Hana', 'Rin', 'Emi', 'Ivy', 'Sasha', 'Daichi', 'Haru', 'Dex', 'Rocco', 'Vince', 'Kenta', 'Marco',
+  'Aya', 'Mei', 'Yuki', 'Nadia', 'Tess', 'Zara', 'Kiko', 'Riku', 'Shin', 'Leon', 'Taro', 'Gus', 'Bo', 'Tomo'];
 const RIVAL_MODELS = [['car', 'race', 'rwd', 900], ['car', 'race-future', 'awd', 1000], ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050],
   ['car', 'sedan-sports', 'rwd', 1350], ['car', 'hatchback-sports', 'fwd', 1050], ['car', 'suv-luxury', 'awd', 1600], ['car', 'taxi', 'fwd', 1300], ['race', 'racer-blue', 'rwd', 850], ['race', 'racer-yellow', 'rwd', 850],
   ['car', 'police', 'rwd', 1500], ['car', 'suv', 'awd', 1550], ['toy', 'vehicle-speedster', 'rwd', 850], ['toy', 'vehicle-racer-low', 'rwd', 800]];
@@ -252,11 +253,11 @@ export function seasonRewards(s, playerName) {
 
 // ---- rival personalities ----
 export const PERSONAS = {
-  aggressive: { label: 'Aggressive', lines: ['"Move!"', '"Out of my way!"', '"Too slow, rookie!"'] },
-  defensive: { label: 'Defensive', lines: ['"Not today."', '"You\'re not getting by."', '"Nice try."'] },
-  clean: { label: 'Clean', lines: ['"Good line."', '"Respect."', '"Fair fight."'] },
-  showboat: { label: 'Showboat', lines: ['"Watch this!"', '"For the cameras!"', '"Style points!"'] },
-  ace: { label: 'Ace', lines: ['"Hmph."', '"Is that all?"', '"Interesting."'] },
+  aggressive: { label: 'Aggressive', lines: ['"Move!"', '"Out of my way!"', '"Too slow, rookie!"', '"I don\'t brake for anyone."', '"Door to door, let\'s go!"', '"You flinched."'] },
+  defensive: { label: 'Defensive', lines: ['"Not today."', '"You\'re not getting by."', '"Nice try."', '"This line is mine."', '"Wall\'s closed."', '"Patience…"'] },
+  clean: { label: 'Clean', lines: ['"Good line."', '"Respect."', '"Fair fight."', '"Clean pass. I\'ll take it back."', '"See you at the hairpin."', '"Nice and tidy."'] },
+  showboat: { label: 'Showboat', lines: ['"Watch this!"', '"For the cameras!"', '"Style points!"', '"Wave for the drone!"', '"Did they get that?"', '"Sideways is faster!"'] },
+  ace: { label: 'Ace', lines: ['"Hmph."', '"Is that all?"', '"Interesting."', '"Show me more."', '"You\'re learning."', '"…"'] },
 };
 // How a personality tunes a driver for one race (applied to a copy of the entrant).
 export function applyPersona(e) {
