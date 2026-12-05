@@ -4,7 +4,7 @@
 // strongly coloured area of the car. Hood and roof are the up-facing body panels at the front
 // and on top. Cars face +z.
 import * as THREE from 'three';
-import { loadCar, loadModel } from '../lib/models.js?v=20261205-154231';
+import { loadCar, loadModel } from '../lib/models.js?v=20261205-154823';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const analysed = new Map(); // model -> which triangles are body, hood and roof

@@ -38,6 +38,16 @@
   #hud .row > div:first-child { white-space: nowrap; }
   #lapbox { min-width: 0; flex: 1; } #speed { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #speed { font-size: 12px; color: #F2F2F5; font-variant-numeric: tabular-nums; }
+  #photobar { position: absolute; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #photobar .ph-tip { font-size: 12px; color: #F2F2F5CC; background: #16171F99; padding: 4px 10px; border-radius: 99px; }
+  #photobar .ph-row { display: flex; gap: 12px; align-items: center; }
+  #photobar button { background: #16171FCC; color: #F2F2F5; border: 2px solid #F2F2F533; border-radius: 99px; padding: 10px 14px; font-weight: 800; }
+  #photobar .shutter { width: 70px; height: 70px; padding: 0; background: #F2F2F5; border: 6px solid #16171F; box-shadow: 0 0 0 3px #F2F2F5; }
+  #photobar.clean > :not(.ph-row:last-child) { display: none; }
+  #app.flash::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0.7; z-index: 60; pointer-events: none; }
+  #coach { position: absolute; left: 12px; right: 12px; top: 38%; z-index: 35; display: flex; gap: 12px; align-items: flex-start; background: #16171FF2; border: 2px solid #F5C542; border-radius: 16px; padding: 14px; box-shadow: 0 10px 40px #000a; animation: pop 0.25s ease-out; }
+  #coach .tw { color: #F5C542; display: block; font-size: 11px; } #coach b { display: block; font-size: 18px; margin: 2px 0 6px; } #coach span#coach-s { display: block; color: #C9CCD6; font-size: 14px; line-height: 1.35; }
+  #coach button { margin-top: 10px; background: #F5C542; color: #16171F; border: 0; border-radius: 10px; padding: 8px 16px; font-weight: 800; }
   #field { font-size: 14px; color: #A3A7B7; } #field.ahead { color: #7FD46A; }
   #lap { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; color: #A3A7B7; }
   .track { height: 6px; background: #343745; border-radius: 3px; overflow: hidden; }
@@ -355,7 +365,13 @@
 </div>
 <div id="confetti" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
+<div id="photobar" class="hidden">
+  <div class="ph-tip">Drag to turn · pinch to zoom</div>
+  <div class="ph-row"><button id="ph-filter" type="button">Filter: Natural</button><button id="ph-car" type="button">Car: You</button></div>
+  <div class="ph-row"><button id="ph-close" type="button">✕</button><button id="ph-shot" class="shutter" type="button" aria-label="Take photo"></button><button id="ph-hide" type="button">Clean</button></div>
+</div>
 <div id="replaybar" class="hidden"><span>▶ REPLAY · tap to skip</span></div>
+<div id="coach" class="hidden"><div id="coach-face"></div><div><span class="tw">Coach Kenji</span><b id="coach-t"></b><span id="coach-s"></span><button id="coach-ok" type="button">Got it</button></div></div>
 <div id="tip" class="hidden"><b id="tip-t"></b><span id="tip-s"></span><button id="tip-ok" type="button">Got it</button></div>
 <div id="tag" class="hidden"></div>
 <div id="cutin" aria-live="polite"><div class="slab"><span id="cut-face"></span><span id="cut-name"></span><strong id="cut-title"></strong><em id="cut-sub"></em></div></div>
@@ -592,7 +608,7 @@
   <div id="result-season"></div>
   <div id="result-stats" class="statgrid"></div>
   <div id="result-medals"></div>
-  <div class="grid"><button id="r-replay" class="buy ghost" type="button">▶ Highlight</button><button id="r-share" class="buy ghost" type="button">Share result</button></div>
+  <div class="grid three"><button id="r-replay" class="buy ghost" type="button">▶ Highlight</button><button id="r-photo" class="buy ghost" type="button">📸 Photo</button><button id="r-share" class="buy ghost" type="button">Share result</button></div>
   <ol id="result-list"></ol>
   <div class="grid">
     <button id="setup" class="go alt" type="button">Garage</button>
@@ -601,6 +617,6 @@
 </div>
 
 </div>
-<script type="module" src="src/race.js?v=20261205-154231"></script>
+<script type="module" src="src/race.js?v=20261205-154823"></script>
 </body>
 </html>

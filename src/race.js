@@ -2,21 +2,21 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-154231';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-154231';
-import { STEP } from './lib/courses.js?v=20261205-154231';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-154231';
-import { IsoView } from './lib/view.js?v=20261205-154231';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL, MISTAKE_TIME, PERFECT_WINDOW } from './game/sim.js?v=20261205-154231';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-154231';
+import { setSeed, rng } from './lib/rng.js?v=20261205-154823';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-154823';
+import { STEP } from './lib/courses.js?v=20261205-154823';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-154823';
+import { IsoView } from './lib/view.js?v=20261205-154823';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL, MISTAKE_TIME, PERFECT_WINDOW } from './game/sim.js?v=20261205-154823';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-154823';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-154231';
-import * as G from './game/profile.js?v=20261205-154231';
-import * as S from './game/saves.js?v=20261205-154231';
-import * as SN from './game/season.js?v=20261205-154231';
-import * as GH from './game/ghost.js?v=20261205-154231';
-import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-154231';
-import { createAudio } from './game/audio.js?v=20261205-154231';
+import { createFx } from './game/fx.js?v=20261205-154823';
+import * as G from './game/profile.js?v=20261205-154823';
+import * as S from './game/saves.js?v=20261205-154823';
+import * as SN from './game/season.js?v=20261205-154823';
+import * as GH from './game/ghost.js?v=20261205-154823';
+import { portraitSVG, lookFor, genderOfName, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-154823';
+import { createAudio } from './game/audio.js?v=20261205-154823';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -308,6 +308,7 @@ canvas.addEventListener('pointermove', (e) => {
   t.x = e.clientX; t.y = e.clientY; t.moved += Math.abs(dx) + Math.abs(dy);
   if (t.moved < 10 && touches.size === 1) return; // a tap with a shaky finger is not a drag
   if (camMode !== 'free') setCam('free');
+  if (photo.on && touches.size === 1) { view.setYaw(view.yaw - dx * 0.008); return; } // photo mode: one finger turns the camera round the car
   if (touches.size === 1) { // move the view with the finger, in ground coordinates
     const wpp = (view.camera.right - view.camera.left) / appW();
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), view.dir).normalize();
@@ -427,6 +428,34 @@ $('ghostcode').addEventListener('click', () => {
   toast(`Racing ${g.name}'s ghost: ${lapFmt(g.t)}`, 'good');
   newRace({ trial: true, daily: true, course: g.course, size: g.size, weather: 'clear', seed: GH.trialSeed(g.course, g.size), twist: 'none', ghost: g });
 });
+// ---- first-race tutorial: Coach Kenji pauses the race to teach the three buttons, once ----
+const COACH = {
+  green: ['Green flag!', 'When the big button turns yellow, a rival is close enough to pass. Tap it to try. The closer you are, the better your odds.'],
+  pressure: ['Sit on their bumper', "No room? Stay right behind them. Their 'rattled' meter fills, they make a mistake, and the button glows gold. Tap then for a bonus."],
+  pace: ['Pace', 'The left button sets your pace. Attack is faster but eats your tires; Save looks after them. Watch the TIRES bar up top.'],
+  block: ['They\'re coming for you!', 'A rival is attacking. The button turns red: tap BLOCK before the timer runs out to shut the door.'],
+  risk: ['Risk', 'The right button arms a Risk boost: your next overtake gets better odds. You only get a few per race, so save them for a key pass.'],
+};
+const tutorial = { on: false, seen: new Set(), greenAt: 0 };
+function coach(id) {
+  if (!tutorial.on || tutorial.seen.has(id) || phase !== 'race' || !$('coach').classList.contains('hidden')) return false;
+  tutorial.seen.add(id); paused = true;
+  $('coach-face').innerHTML = face('Kenji', 64); $('coach-t').textContent = COACH[id][0]; $('coach-s').textContent = COACH[id][1];
+  setClass('coach', 'hidden', false); audio.play('confirm', { volume: 0.4, rate: 1.2 });
+  if (tutorial.seen.size >= Object.keys(COACH).length) { settings.tips = settings.tips || {}; settings.tips.tutorial = 1; S.saveSettings(settings); }
+  return true;
+}
+$('coach-ok').addEventListener('click', () => { setClass('coach', 'hidden', true); paused = false; });
+function coachTick(mode) { // called from the HUD each frame during a tutorial race
+  if (!tutorial.on || !race.green) return;
+  if (!tutorial.greenAt) tutorial.greenAt = race.clock;
+  const t = race.clock - tutorial.greenAt;
+  if (mode === 'threat' && coach('block')) return;
+  if (t > 1 && coach('green')) return;
+  if (t > 8 && target && target.pressure > 30 && coach('pressure')) return;
+  if (t > 16 && coach('pace')) return;
+  if (t > 28) coach('risk');
+}
 // Drifting particles in the air: snow, desert dust, falling leaves in the woods, blossom by the lake
 const ambientFor = (st) => (path.autumn || st === 'forest' ? 'leaves' : { snow: 'snow', desert: 'dust', lake: 'petals' }[st] || null);
 // The race commentary ticker: one line at a time, a few seconds each.
@@ -590,6 +619,7 @@ function hud(dt) {
     else { mode = 'push'; label = 'Push'; const ga = near(1) / Math.max(4, player.v); sub = near(1) === Infinity ? (player.place === 1 ? 'Clear road · you lead!' : 'Clear road · chase them down') : `${ga.toFixed(1)} s to the car ahead${ga > 2.5 ? ' · or ▶▶ to skip ahead' : ''}`; }
   }
   for (const c of ['off', 'wait', 'threat', 'push', 'pushing']) setClass('overtake', c, false);
+  coachTick(mode);
   const perfectNow = mode === 'ready' && !!target && target.mistakeT > MISTAKE_TIME - PERFECT_WINDOW;
   setClass('overtake', 'perfect', perfectNow); if (perfectNow) tip('perfect'); // the perfect moment: tap now
   if (mode === 'threat') setClass('overtake', 'threat', true);
@@ -741,6 +771,7 @@ function handleEvents() {
         stats.combo = race.clock - stats.lastPass < 10 ? stats.combo + 1 : 1; stats.lastPass = race.clock;
         stats.bestCombo = Math.max(stats.bestCombo, stats.combo);
         popup(player, stats.combo > 1 ? `${stats.combo}× COMBO!` : 'PASS!', stats.combo > 1 ? 'pink' : '');
+        buzz(stats.combo > 1 ? [15, 40, 15, 40, 25] : [20, 30, 20]); // a pass you can feel
         hiMoment(3 + (e.b.nemesis ? 3 : 0) + stats.combo, e.a, e.b, e.b.nemesis ? `passing the nemesis ${e.b.name}` : `passing ${e.b.name}`);
         if (stats.combo > 1) { stats.comboCash += 25 * stats.combo; audio.play('coin', { volume: 0.5, rate: 0.9 + stats.combo * 0.1 }); }
         if (rng() < 0.5) chatter(e.b);
@@ -991,6 +1022,7 @@ async function newRace(route = null) {
   else if (route && route.daily) { setSeed(route.seed + 1); await buildField(); }
   else if (route) await buildField(false, SN.roundRivals(profile.season, route), route.twist === 'reverse');
   else await buildField();
+  tutorial.on = new URLSearchParams(location.search).has('speed') ? false : !offer || (offer && !offer.duel && !offer.trial) ? !(settings.tips && settings.tips.tutorial) && (profile.races || 0) < 3 : false; tutorial.seen.clear(); tutorial.greenAt = 0; setClass('coach', 'hidden', true);
   moment = null; lastPlace = 0; finalLapShown = false; tireWarned = false; nemesisMoments = 0; stats = freshStats(); skillSeen.clear(); stormed = false; driftRun = 0; setFF(false); paused = false;
   buildMinimap(); rec.frames = []; rec.moments = []; rec.next = 0;
   race.racers.forEach(placeCar);
@@ -1459,6 +1491,34 @@ async function shareResult() {
   toast('Saved the result image', 'good');
 }
 $('r-share').addEventListener('click', shareResult);
+// ---- photo mode: pose the scene after a race, turn the camera, add a filter, save a picture ----
+const PHOTO_FILTERS = [['Natural', 'none'], ['Vivid', 'saturate(1.5) contrast(1.1)'], ['Film', 'sepia(0.35) contrast(1.05) saturate(1.2)'], ['Mono', 'grayscale(1) contrast(1.2)'], ['Neon', 'hue-rotate(-20deg) saturate(1.8) contrast(1.15)']];
+const photo = { on: false, filter: 0, car: 0, yaw0: 0, cars: [] };
+function enterPhoto() {
+  photo.on = true; photo.yaw0 = view.yaw; photo.cars = [player, ...race.finishOrder.filter((r) => r !== player).slice(0, 4)]; photo.car = 0;
+  setClass('results', 'hidden', true); for (const id of ['hud', 'controls', 'minimap', 'ticker']) setClass(id, 'hidden', true);
+  setClass('photobar', 'hidden', false); setClass('photobar', 'clean', false); setCam('free'); aimPhoto(); view.tzoom = followZoom() * 2.4; playerRing.visible = false; targetRing.visible = false;
+}
+function aimPhoto() { const g = looks.get(photo.cars[photo.car]).group; view.tx = g.position.x; view.tz = g.position.z; view.ty = g.position.y; $('ph-car').textContent = `Car: ${photo.car ? photo.cars[photo.car].name : 'You'}`; }
+function exitPhoto() {
+  photo.on = false; view.setYaw(photo.yaw0); playerRing.visible = true; renderer.domElement.style.filter = ''; setClass('photobar', 'hidden', true); setCam('follow'); setClass('results', 'hidden', false);
+}
+$('r-photo').addEventListener('click', enterPhoto);
+$('ph-close').addEventListener('click', exitPhoto);
+$('ph-hide').addEventListener('click', () => $('photobar').classList.toggle('clean'));
+$('ph-car').addEventListener('click', () => { photo.car = (photo.car + 1) % photo.cars.length; aimPhoto(); });
+$('ph-filter').addEventListener('click', () => { photo.filter = (photo.filter + 1) % PHOTO_FILTERS.length; renderer.domElement.style.filter = PHOTO_FILTERS[photo.filter][1]; $('ph-filter').textContent = `Filter: ${PHOTO_FILTERS[photo.filter][0]}`; });
+$('ph-shot').addEventListener('click', async () => {
+  renderer.render(scene, view.camera);
+  const src = renderer.domElement, c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d');
+  g.filter = PHOTO_FILTERS[photo.filter][1]; g.drawImage(src, 0, 0); g.filter = 'none';
+  const k = c.width / 1080; g.font = `italic 900 ${48 * k}px system-ui, sans-serif`; g.textBaseline = 'bottom';
+  g.fillStyle = '#F2F2F5CC'; g.fillText('AUTO', 30 * k, c.height - 30 * k); g.fillStyle = '#F5C542CC'; g.fillText('LITE', 30 * k + g.measureText('AUTO').width, c.height - 30 * k);
+  audio.play('click', { volume: 0.6, rate: 0.6 }); buzz(20); $('app').classList.add('flash'); setTimeout(() => $('app').classList.remove('flash'), 180);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92)), file = new File([blob], 'autolite-photo.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Autolite' }); return; } catch { /* cancelled */ } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'autolite-photo.jpg'; a.click(); toast('Photo saved', 'good');
+});
 
 // ---------- story scenes ----------
 let storyQueue = [], storyDone = null;
