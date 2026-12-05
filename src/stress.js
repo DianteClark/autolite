@@ -1,12 +1,13 @@
 // Autolite stress test: a generated course, many instanced cars, a 3/4 isometric camera that
 // frames the course and zooms in on overtakes, and a benchmark.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js';
-import { CAR_W, CLASSES, CLASS_SPEED, loadModel } from './lib/models.js';
-import { STEP } from './lib/courses.js';
-import { buildWorld, disposeGroup, instanced, dummy } from './lib/world.js';
-import { IsoView } from './lib/view.js';
+import { setSeed, rng } from './lib/rng.js?v=20261205-002814';
+import { CAR_W, CLASSES, CLASS_SPEED, loadModel } from './lib/models.js?v=20261205-002814';
+import { STEP } from './lib/courses.js?v=20261205-002814';
+import { buildWorld, disposeGroup, instanced, dummy } from './lib/world.js?v=20261205-002814';
+import { IsoView } from './lib/view.js?v=20261205-002814';
 
+const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
 setSeed(Number(new URLSearchParams(location.search).get('seed')) || (Date.now() % 100000));
 
 // ---------- scene ----------
@@ -188,7 +189,7 @@ function loop(now) {
     fps = frames * 1000 / acc; ms = acc / frames; frames = 0; acc = 0;
     const info = renderer.info.render;
     $('fps').textContent = fps.toFixed(0);
-    $('stats').innerHTML = `${ms.toFixed(1)} ms/frame<br>${N} cars · ${ui.cls.value}<br>${info.calls} draw calls<br>${(info.triangles / 1000).toFixed(0)}k triangles<br>track ${path ? path.length.toFixed(0) : 0} m<br>${path && path.wideText ? path.wideText : ''}`;
+    $('stats').innerHTML = `${ms.toFixed(1)} ms/frame<br>${N} cars · ${ui.cls.value}<br>${info.calls} draw calls<br>${(info.triangles / 1000).toFixed(0)}k triangles<br>track ${path ? path.length.toFixed(0) : 0} m<br>${path && path.wideText ? path.wideText : ''}<br>build ${BUILD}`;
     if (bench) benchTick();
   }
   requestAnimationFrame(loop);

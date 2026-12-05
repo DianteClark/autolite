@@ -2,7 +2,11 @@
 
 A racing roguelite for mobile, built as an HTML web app with low-poly 3D art.
 Build your car and driver between legs, then watch the race and step in with
-Overtake, Nitro and Risk taps. Design notes: [docs/DESIGN.md](docs/DESIGN.md).
+Overtake, Nitro and Risk taps.
+
+**▶ [Play the race prototype](https://dianteclark.github.io/autolite/race.html)** ·
+[Stress test](https://dianteclark.github.io/autolite/stress.html) ·
+[Design notes](docs/DESIGN.md)
 
 ## Run it
 
@@ -46,6 +50,15 @@ car count until the frame rate drops below 30 and reports the limits. Add
 vehicles, 8 Toy Car Kit vehicles, Racing Kit track pieces, racers and scenery,
 City Kit Suburban houses, and Nature Kit trees, palms and rocks. Each kit keeps its own `Textures/colormap.png`. three.js r170 is
 vendored in `vendor/three/` so the page has no outside dependencies.
+
+## Publishing updates
+
+The site is served by GitHub Pages from `main`. Before committing, run
+`python3 tools/stamp.py`: it puts a new `?v=` version on every script URL so
+phones fetch the new code instead of reusing cached files. The build stamp is
+shown on the race menu and in the stress test's stats. GitHub Pages itself can
+take a minute to publish, and browsers may keep the page for up to 10 minutes;
+a refresh after that picks up the new build.
 
 ## Layout
 

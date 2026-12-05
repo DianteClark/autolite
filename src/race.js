@@ -1,13 +1,14 @@
 // Autolite race prototype: one race on a generated public-road course. The cars drive
 // themselves; the player decides when to try an overtake, and when to use nitro and risk.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js';
-import { CAR_W, CLASSES, loadModel } from './lib/models.js';
-import { STEP } from './lib/courses.js';
-import { buildWorld, disposeGroup } from './lib/world.js';
-import { IsoView } from './lib/view.js';
+import { setSeed, rng } from './lib/rng.js?v=20261205-002814';
+import { CAR_W, CLASSES, loadModel } from './lib/models.js?v=20261205-002814';
+import { STEP } from './lib/courses.js?v=20261205-002814';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-002814';
+import { IsoView } from './lib/view.js?v=20261205-002814';
 
 const $ = (id) => document.getElementById(id);
+const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
 const params = new URLSearchParams(location.search);
 setSeed(Number(params.get('seed')) || (Date.now() % 100000));
 
@@ -398,6 +399,7 @@ function loop(now) {
   renderer.render(scene, view.camera);
   requestAnimationFrame(loop);
 }
+$('build').textContent = 'Build ' + BUILD;
 // a course behind the menu, so the first screen is not empty
 await buildCourse('mountain', 'm');
 view.tx = view.bounds.cx; view.tz = view.bounds.cz; view.jump();
