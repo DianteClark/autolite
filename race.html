@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16171F">
+<link rel="icon" href="data:,">
+<title>Autolite — race</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #16171F; color: #F2F2F5;
+    font-family: system-ui, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hidden { display: none !important; }
+  .panel { background: #16171FE6; border-radius: 8px; }
+
+  #hud { position: fixed; top: 0; left: 0; right: 0; padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    background: #16171FE6; display: flex; flex-direction: column; gap: 8px; }
+  #hud .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #pos { font-size: 28px; font-weight: 800; color: #F5C542; }
+  #field { font-size: 14px; color: #A3A7B7; }
+  #lap { font-size: 13px; font-weight: 700; color: #A3A7B7; }
+  .track { height: 6px; background: #343745; border-radius: 3px; overflow: hidden; }
+  #progress { height: 100%; width: 0; background: #5ED3E0; }
+  .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 11px; color: #A3A7B7; }
+  .bars div > span { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .bars .track { height: 6px; }
+  #fuelbar { height: 100%; background: #F5C542; } #dmgbar { height: 100%; width: 0; background: #E5484D; }
+  #cam { height: 44px; min-width: 84px; padding: 0 12px; border-radius: 8px; border: 2px solid #5ED3E0; background: #23252F;
+    color: #5ED3E0; font-weight: 800; font-size: 14px; }
+
+  #controls { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+    background: #16171FE6; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #controls button { height: 56px; border-radius: 8px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-size: 16px; font-weight: 800; }
+  #controls button b { font-weight: 600; color: #A3A7B7; margin-left: 6px; }
+  #controls button:disabled { opacity: 0.45; }
+  #overtake { grid-column: 1 / -1; height: 72px !important; background: #F5C542 !important; color: #16171F !important; border: 0 !important;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 18px; text-align: left; }
+  #overtake small { display: block; font-size: 12px; font-weight: 600; margin-top: 4px; }
+  #ot-odds { font-size: 26px; }
+  #nitro { border-color: #5ED3E0 !important; color: #5ED3E0 !important; }
+  #risk.on { border-color: #F5C542 !important; color: #F5C542 !important; }
+
+  #toast { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(0.9); padding: 10px 16px; border-radius: 8px;
+    background: #16171FE6; font-weight: 800; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #toast.good { color: #7FD46A; } #toast.bad { color: #F0646C; }
+  #count { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 72px; font-weight: 900; color: #F5C542;
+    text-shadow: 0 4px 0 #16171F; pointer-events: none; }
+
+  .sheet { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .sheet h1 { margin: 0; font-size: 24px; }
+  .sheet p { margin: 0; color: #A3A7B7; font-size: 14px; line-height: 1.4; }
+  .sheet label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3A7B7; }
+  .sheet select { height: 44px; border-radius: 8px; border: 2px solid #343745; background: #23252F; color: #F2F2F5; font-size: 16px; }
+  .sheet .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .go { height: 56px; border-radius: 8px; border: 0; background: #F5C542; color: #16171F; font-size: 18px; font-weight: 800; }
+  #result-cash { font-size: 20px; font-weight: 800; color: #7FD46A; }
+  #result-list { margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow: auto; font-size: 15px; }
+  #result-list li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #343745; }
+  #result-list li span { width: 24px; color: #A3A7B7; font-weight: 700; }
+  #result-list li.me { color: #F5C542; font-weight: 800; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #A3A7B7; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<div id="hud" class="hidden">
+  <div class="row">
+    <div><span id="pos">P–</span><span id="field"></span></div>
+    <span id="lap"></span>
+    <button id="cam" type="button" aria-label="Camera view">Follow</button>
+  </div>
+  <div class="track"><div id="progress"></div></div>
+  <div class="bars">
+    <div><span>FUEL <b id="fuelv"></b></span><div class="track"><div id="fuelbar"></div></div></div>
+    <div><span>DAMAGE <b id="dmgv"></b></span><div class="track"><div id="dmgbar"></div></div></div>
+  </div>
+</div>
+
+<div id="controls" class="hidden">
+  <button id="overtake" type="button"><span>Overtake<small id="ot-sub"></small></span><span id="ot-odds"></span></button>
+  <button id="nitro" type="button">Nitro<b>×2</b></button>
+  <button id="risk" type="button">Risk<b>×1</b></button>
+</div>
+
+<div id="toast"></div>
+<div id="count" class="hidden"></div>
+<div id="loading" class="hidden">Building the course…</div>
+
+<div id="menu" class="sheet panel">
+  <h1>Autolite</h1>
+  <p>Your car drives itself. When you're stuck behind someone, tap <b>Overtake</b> to go for it — the odds depend on both drivers, the cars, the road and how much room there is.</p>
+  <div class="grid">
+    <label>Course
+      <select id="course"><option value="mountain">Mountain pass</option><option value="lake">Lake loop</option><option value="island">Island coast</option><option value="seaside">Seaside highway</option><option value="circuit">Race circuit</option></select>
+    </label>
+    <label>Length
+      <select id="size"><option value="s">Short (3 laps)</option><option value="m" selected>Medium (2 laps)</option><option value="l">Long (1 lap)</option><option value="xl">Epic (1 lap)</option></select>
+    </label>
+    <label>Class
+      <select id="class"><option value="sport" selected>Sport</option><option value="street">Street</option><option value="open">Open-wheel</option><option value="toy">Toy</option><option value="wild">Wildcard</option></select>
+    </label>
+    <label>&nbsp;<button id="start" class="go" type="button">Race</button></label>
+  </div>
+</div>
+
+<div id="results" class="sheet panel hidden">
+  <h1 id="result-title"></h1>
+  <div id="result-cash"></div>
+  <ol id="result-list"></ol>
+  <button id="again" class="go" type="button">Next race</button>
+</div>
+
+<script type="module" src="src/race.js"></script>
+</body>
+</html>

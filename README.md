@@ -15,6 +15,15 @@ python3 -m http.server 8000
 then visit http://localhost:8000 (on a phone, use your computer's local IP).
 The page is currently a shell with the race controls; the 3D view comes next.
 
+**Race prototype:** `race.html` ([live](https://dianteclark.github.io/autolite/race.html))
+— one race against 9 rivals on a generated course. Your car drives itself; when
+you're stuck behind someone, the Overtake button shows your odds (from both
+drivers' and cars' stats, the road and the traffic) and you decide when to go.
+Nitro and Risk are limited boosts. The camera button cycles Follow (your car),
+Race (whole course, zooming in on overtakes) and Track (whole course); drag to
+pan and pinch to zoom for free look, then tap the camera button to lock again.
+Add `?speed=4` to run the simulation faster when testing.
+
 **Stress test:** `stress.html` ([live](https://dianteclark.github.io/autolite/stress.html))
 generates a course and races up to 10,000 instanced cars around it. Course types,
 inspired by public roads rather than race tracks:
@@ -43,7 +52,9 @@ vendored in `vendor/three/` so the page has no outside dependencies.
 | Path | What's there |
 | --- | --- |
 | `index.html` | The web app |
+| `race.html`, `src/race.js` | Race prototype |
 | `stress.html`, `src/stress.js` | Performance stress test |
+| `src/lib/` | Shared code: models, course generation, world building, camera |
 | `docs/DESIGN.md` | Stats, overtake formula, drivers, run structure |
 | `tools/` | Python scripts for checking and previewing assets |
 

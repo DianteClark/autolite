@@ -1,0 +1,77 @@
+// Kenney models: loading, per-kit materials, car classes and the car/road size constants.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// ---------- sizes ----------
+// Every car is scaled to the same width, CAR_W. Island roads vary from 1.1 to 3.5 cars wide;
+// the Racing Kit circuit road is 3.68 m between its walls, which is 3.5 cars.
+export const ROAD_W = 3.68;
+export const CAR_W = ROAD_W / 3.5;
+export const MIN_CARS_WIDE = 1.1, MAX_CARS_WIDE = 3.5;
+
+// ---------- models ----------
+export const KITS = {
+  car: { dir: 'assets/models/car-kit/' },
+  toy: { dir: 'assets/models/toy-car-kit/' },
+  race: { dir: 'assets/models/racing-kit/' },
+  suburban: { dir: 'assets/models/suburban/' },
+  nature: { dir: 'assets/models/nature-kit/', flat: true }, // plain material colours, no texture
+};
+export const CLASSES = {
+  street: [['car', 'sedan'], ['car', 'hatchback-sports'], ['car', 'suv'], ['car', 'suv-luxury'], ['car', 'taxi'], ['car', 'police'], ['car', 'van'], ['car', 'truck'], ['car', 'truck-flat']],
+  sport: [['car', 'race'], ['car', 'race-future'], ['car', 'sedan-sports'], ['car', 'hatchback-sports']],
+  open: [['race', 'racer-blue'], ['race', 'racer-green'], ['race', 'racer-red'], ['race', 'racer-yellow']],
+  toy: ['drag-racer', 'monster-truck', 'racer', 'racer-low', 'speedster', 'suv', 'truck', 'vintage-racer'].map((n) => ['toy', 'vehicle-' + n]),
+  wild: [['car', 'ambulance'], ['car', 'firetruck'], ['car', 'garbage-truck'], ['car', 'delivery'], ['car', 'delivery-flat'], ['car', 'tractor'], ['car', 'tractor-police'], ['car', 'tractor-shovel']],
+};
+CLASSES.mixed = [...CLASSES.street, ...CLASSES.sport, ...CLASSES.open, ...CLASSES.toy, ...CLASSES.wild];
+export const CLASS_SPEED = { street: 9, sport: 13, open: 15, toy: 11, wild: 8, mixed: 11 };
+
+const loader = new GLTFLoader();
+const modelCache = new Map();
+const materials = new Map();
+
+// Load a GLB and flatten it into one geometry plus its kit's shared material.
+export async function loadModel(kit, name, mirror = false) {
+  const key = kit + '/' + name + (mirror ? '#m' : '');
+  if (modelCache.has(key)) return modelCache.get(key);
+  const flat = !!KITS[kit].flat;
+  const keep = flat ? ['position', 'normal', 'color'] : ['position', 'normal', 'uv'];
+  const gltf = await loader.loadAsync(KITS[kit].dir + name + '.glb');
+  gltf.scene.updateMatrixWorld(true);
+  const parts = [];
+  let srcMat = null;
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    let g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    if (g.index) g = g.toNonIndexed();
+    if (flat) { // bake the material colour into vertex colours so one material serves the whole kit
+      const c = o.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+    for (const a of Object.keys(g.attributes)) if (!keep.includes(a)) g.deleteAttribute(a);
+    parts.push(g);
+    srcMat = srcMat || o.material;
+  });
+  const geo = mergeGeometries(parts);
+  if (mirror) {
+    geo.scale(-1, 1, 1);
+    for (let i = 0; i < geo.attributes.position.count; i += 3) for (const at of Object.values(geo.attributes)) { // swap 2nd and 3rd vertex to fix winding
+      for (let c = 0; c < at.itemSize; c++) { const t = at.array[(i + 1) * at.itemSize + c]; at.array[(i + 1) * at.itemSize + c] = at.array[(i + 2) * at.itemSize + c]; at.array[(i + 2) * at.itemSize + c] = t; }
+    }
+  }
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  if (!materials.has(kit)) {
+    const m = flat ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map: srcMat.map });
+    if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+    materials.set(kit, m);
+  }
+  const bb = geo.boundingBox;
+  const model = { geo, mat: materials.get(kit), width: bb.max.x - bb.min.x };
+  modelCache.set(key, model);
+  return model;
+}
+
