@@ -1,8 +1,8 @@
 // Builds a whole course: road, terrain, water and scenery, as one THREE.Group.
 import * as THREE from 'three';
-import { rng } from './rng.js?v=20261205-071254';
-import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-071254';
-import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-071254';
+import { rng } from './rng.js?v=20261205-071943';
+import { ROAD_W, CAR_W, loadModel } from './models.js?v=20261205-071943';
+import { buildCourse, roadMesh, islandShape, generateLayout, buildPath, inTunnel, inGap, STEP } from './courses.js?v=20261205-071943';
 
 let path = null, trackGroup = null, groundInfo = null;
 
@@ -65,6 +65,8 @@ async function buildCircuit(opts) {
 // Look of each road style: ground colour, how the land rises away from the road, verge colour.
 const LOOK = {
   mountain: { ground: 0x4f9a4c, alt: 0x3f8a42, rise: (d) => Math.min(Math.max(0, d - 5) * 0.2, 4.5) },
+  touge: { ground: 0x4a9447, alt: 0x3c8340, rise: (d) => Math.min(Math.max(0, d - 5) * 0.22, 5) },
+  forest: { ground: 0x3f8a42, alt: 0x356f38, rise: (d) => Math.min(Math.max(0, d - 6) * 0.08, 2) },
   snow: { ground: 0xe4ebf2, alt: 0xcfd9e4, rise: (d) => Math.min(Math.max(0, d - 5) * 0.2, 4.5) },
   desert: { ground: 0xd8ad72, alt: 0xc4925a, rise: (d) => Math.min(Math.max(0, d - 6) * 0.55, 5.5) }, // canyon walls
   seaside: { ground: 0x5fae56, alt: 0x529e4a, rise: (d) => Math.min(Math.max(0, d - 5) * 0.06, 1.5) },
@@ -107,7 +109,7 @@ async function buildRoadTrack(style, opts) {
   if (S === 'city') { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, py[i]); base.fill(lo); }
   const samp = []; for (let i = 0; i < n; i += 8) samp.push([path.px[i], path.pz[i], base[i], path.pw[i] / 2, i]);
   const gapAt = (path.jumps || []).map((j) => { const m = (j.crest + Math.round((j.end - j.crest + n) % n / 2)) % n; return [path.px[m], path.pz[m]]; });
-  const ta = rng() * Math.PI * 2, tilt = S === 'mountain' || S === 'snow' ? [Math.cos(ta) * 0.14, Math.sin(ta) * 0.14] : null, tcx = (x0 + x1) / 2, tcz = (z0 + z1) / 2;
+  const ta = rng() * Math.PI * 2, tilt = S === 'mountain' || S === 'touge' || S === 'snow' ? [Math.cos(ta) * 0.14, Math.sin(ta) * 0.14] : null, tcx = (x0 + x1) / 2, tcz = (z0 + z1) / 2;
   const G = 2.5, nx = Math.ceil((x1 - x0) / G) + 1, nz = Math.ceil((z1 - z0) / G) + 1;
   const H = new Float32Array(nx * nz);
   const groundH = (x, z) => {
@@ -211,7 +213,7 @@ async function buildRoadTrack(style, opts) {
 
   // ---- scenery ----
   const props = [];
-  const density = Number(opts.scenery) * Math.max(1, path.length / 450) * (S === 'city' ? 0.4 : S === 'desert' ? 0.6 : 1);
+  const density = Number(opts.scenery) * Math.max(1, path.length / 450) * (S === 'city' ? 0.4 : S === 'desert' ? 0.6 : S === 'forest' ? 2.2 : 1);
   const beside = (lo, hi) => {
     const i = Math.floor(rng() * n), sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + lo + rng() * (hi - lo);
     const x = path.px[i] + sg * off * Math.cos(h), z = path.pz[i] - sg * off * Math.sin(h);
@@ -219,7 +221,7 @@ async function buildRoadTrack(style, opts) {
   };
   // buildings beside the road: a small town of houses, or city blocks and towers
   const town = Math.floor(rng() * n), townLen = 200;
-  const nBuild = S === 'city' ? path.length / 7 : S === 'desert' ? 0 : density / (S === 'mountain' || S === 'snow' ? 20 : 10);
+  const nBuild = S === 'city' ? path.length / 7 : S === 'desert' ? 0 : S === 'forest' ? 3 : density / (S === 'mountain' || S === 'touge' || S === 'snow' ? 20 : 10);
   for (let k = 0, tries = 0; k < nBuild && tries < 1500; tries++) {
     const i = S === 'city' ? Math.floor(rng() * n) : rng() < 0.6 ? (town + Math.floor(rng() * townLen)) % n : Math.floor(rng() * n);
     const sg = rng() < 0.5 ? 1 : -1, h = path.ph[i], off = path.pw[i] / 2 + (S === 'city' ? 5 + rng() * 8 : 4.2);
@@ -230,14 +232,15 @@ async function buildRoadTrack(style, opts) {
     else props.push(['suburban', 'building-type-' + 'abcdefkl'[Math.floor(rng() * 8)], x, z, h + (sg > 0 ? -Math.PI / 2 : Math.PI / 2), 5]);
     k++;
   }
-  const autumn = S === 'mountain' && rng() < 0.45; // some mountain passes are in autumn colours
+  const autumn = (S === 'mountain' || S === 'touge' || S === 'forest') && rng() < (S === 'forest' ? 0.2 : 0.45); // some mountain passes are in autumn colours
   path.autumn = autumn;
   const pick = (x, z) => {
     const coastal = (S === 'island' && Math.hypot(x, z) > path.coastR(Math.atan2(z, x)) - 7) || (S === 'seaside' && z < path.seaZ + 12);
     if (coastal) return ['tree_palm', 'tree_palmTall', 'tree_palmBend', 'tree_palmDetailedTall', 'tree_palmDetailedShort', 'rock_largeA'][Math.floor(rng() * 6)];
     if (autumn) return ['tree_default_fall', 'tree_oak_fall', 'tree_fat_fall', 'tree_cone_fall', 'tree_pineTallA', 'rock_tallA'][Math.floor(rng() * 6)];
     if (S === 'snow') return ['tree_pineTallA', 'tree_pineTallB', 'tree_pineRoundA', 'tree_pineRoundC', 'tree_pineDefaultA', 'rock_largeB'][Math.floor(rng() * 6)];
-    if (S === 'mountain') return ['tree_pineDefaultA', 'tree_pineTallA', 'tree_pineRoundA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 6)];
+    if (S === 'forest') return ['tree_default', 'tree_oak', 'tree_fat_fall', 'tree_pineTallA', 'tree_pineRoundA', 'tree_default', 'plant_bushLarge'][Math.floor(rng() * 7)];
+    if (S === 'mountain' || S === 'touge') return ['tree_pineDefaultA', 'tree_pineTallA', 'tree_pineRoundA', 'tree_default', 'rock_tallA', 'rock_largeB'][Math.floor(rng() * 6)];
     if (S === 'desert') return ['cactus_tall', 'cactus_short', 'rock_tallA', 'rock_tallB', 'rock_largeC', 'rock_tallA'][Math.floor(rng() * 6)];
     if (S === 'city') return ['tree_default', 'plant_bushLarge'][Math.floor(rng() * 2)];
     return ['tree_default', 'tree_oak', 'tree_pineDefaultA', 'plant_bushLarge', 'rock_largeB'][Math.floor(rng() * 5)];
@@ -249,7 +252,7 @@ async function buildRoadTrack(style, opts) {
     const m = pick(x, z), s = m.startsWith('plant') ? 4 : m.startsWith('rock') ? 2.6 : m.startsWith('stone_tall') ? 4.5 : m.startsWith('cactus') ? 3.4 : m.includes('pineTall') ? 3.6 : 3.2;
     props.push(['nature', m, x, z, rng() * 6, s * (0.8 + rng() * 0.5)]); k++;
   }
-  const cover = S === 'mountain' ? ['grass_large', 'grass_large', 'rock_smallA', 'log', 'mushroom_redGroup', 'plant_bush', 'flower_purpleA']
+  const cover = S === 'mountain' || S === 'touge' || S === 'forest' ? ['grass_large', 'grass_large', 'rock_smallA', 'log', 'mushroom_redGroup', 'plant_bush', 'flower_purpleA']
     : S === 'snow' ? ['rock_smallA', 'rock_smallA', 'log', 'plant_bush'] : S === 'desert' ? ['rock_smallA', 'cactus_short', 'rock_smallA'] : S === 'city' ? ['plant_bush']
     : ['flower_redA', 'flower_yellowA', 'flower_purpleA', 'grass_large', 'grass_large', 'plant_bush', 'rock_smallA'];
   for (let k = 0, tries = 0; k < path.length / (S === 'city' ? 12 : 2.2) && tries < path.length * 2; tries++) {
@@ -264,7 +267,7 @@ async function buildRoadTrack(style, opts) {
     for (let i = 0; i < n; i += 8) {
       if (inTunnel(path, i) || inGap(path, i)) continue;
       const c = bend(i), high = py[i] - heightAt(path.px[i], path.pz[i]) > 0.8;
-      if (Math.abs(c) < (S === 'mountain' || S === 'snow' ? 0.035 : 0.05) && !(high && S === 'city')) continue;
+      if (Math.abs(c) < (S === 'mountain' || S === 'touge' || S === 'snow' ? 0.035 : 0.05) && !(high && S === 'city')) continue;
       const h = path.ph[i], j = (i + 16) % n, ox = Math.cos(h), oz = -Math.sin(h);
       const sides = high ? [-1, 1] : [(path.px[j] - path.px[i]) * ox + (path.pz[j] - path.pz[i]) * oz > 0 ? -1 : 1];
       for (const sg of sides) {

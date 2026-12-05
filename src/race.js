@@ -2,20 +2,20 @@
 // themselves (src/game/sim.js); the player decides when to try an overtake, and when to use
 // pace and risk. This file draws the race and runs the screens: garage, HUD, cut-ins, camera.
 import * as THREE from 'three';
-import { setSeed, rng } from './lib/rng.js?v=20261205-071254';
-import { CAR_W, CLASSES } from './lib/models.js?v=20261205-071254';
-import { STEP } from './lib/courses.js?v=20261205-071254';
-import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-071254';
-import { IsoView } from './lib/view.js?v=20261205-071254';
-import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-071254';
-import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-071254';
+import { setSeed, rng } from './lib/rng.js?v=20261205-071943';
+import { CAR_W, CLASSES } from './lib/models.js?v=20261205-071943';
+import { STEP } from './lib/courses.js?v=20261205-071943';
+import { buildWorld, disposeGroup } from './lib/world.js?v=20261205-071943';
+import { IsoView } from './lib/view.js?v=20261205-071943';
+import { createRace, RETRY_TIME, SKILLS, THREAT_TIME, PUSH_TIME, PUSH_COOL } from './game/sim.js?v=20261205-071943';
+import { makeCar, glowTexture, FINISHES } from './game/style.js?v=20261205-071943';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFx } from './game/fx.js?v=20261205-071254';
-import * as G from './game/profile.js?v=20261205-071254';
-import * as S from './game/saves.js?v=20261205-071254';
-import * as SN from './game/season.js?v=20261205-071254';
-import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-071254';
-import { createAudio } from './game/audio.js?v=20261205-071254';
+import { createFx } from './game/fx.js?v=20261205-071943';
+import * as G from './game/profile.js?v=20261205-071943';
+import * as S from './game/saves.js?v=20261205-071943';
+import * as SN from './game/season.js?v=20261205-071943';
+import { portraitSVG, lookFor, HAIR_STYLES, EXTRAS } from './game/portrait.js?v=20261205-071943';
+import { createAudio } from './game/audio.js?v=20261205-071943';
 
 const $ = (id) => document.getElementById(id);
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev'; // set by tools/stamp.py
@@ -153,7 +153,7 @@ async function buildField(rivalsOnly = false, roster = null, reverseGrid = false
     const e = entrants[entrants.length - 1];
     if (!e.isPlayer) {
       e.persona = SN.randomPersona(); SN.applyPersona(e); if (e.aero) e.style.spoiler = true;
-      if (rng() < 0.6) { e.gearing = ['mountain', 'snow', 'desert'].includes(path.style) ? 'short' : ['city', 'seaside'].includes(path.style) ? 'long' : 'mid'; e.susp = weather === 'rain' || ['snow', 'desert'].includes(path.style) ? 'soft' : 'stiff'; }
+      if (rng() < 0.6) { e.gearing = ['mountain', 'touge', 'snow', 'desert'].includes(path.style) ? 'short' : ['city', 'seaside'].includes(path.style) ? 'long' : 'mid'; e.susp = weather === 'rain' || ['snow', 'desert'].includes(path.style) ? 'soft' : 'stiff'; }
       e.style.number = 2 + Math.floor(rng() * 97); e.style.decal = rng() < 0.4 ? pick(Object.keys(G.DECALS)) : null; e.style.decalColor = pick(G.DECAL_COLORS);
     }
   }
@@ -774,7 +774,7 @@ let finalLapShown = false, nemesisMoments = 0, raceSize = 'm';
 const recordKey = () => `${courseType}-${raceSize}`;
 const lapFmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 let phase = 'attract', attractBusy = false, courseType = 'mountain';
-const COURSE_NAME = { mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit', snow: 'Snow pass', desert: 'Desert canyon', city: 'City expressway' };
+const COURSE_NAME = { touge: 'Hairpin touge', forest: 'Forest loop', mountain: 'Mountain pass', lake: 'Lake road', island: 'Island coast', seaside: 'Seaside highway', circuit: 'Race circuit', snow: 'Snow pass', desert: 'Desert canyon', city: 'City expressway' };
 async function startAttract() {
   if (attractBusy) return;
   attractBusy = true; attract = true; phase = 'attract';
@@ -784,7 +784,7 @@ async function startAttract() {
   audio.engineOff();
   setSeed(seed++);
   weather = pick(['clear', 'clear', 'night', 'rain', 'dusk', 'fog']); applyWeather(weather);
-  await buildCourse(pick(['mountain', 'lake', 'seaside', 'island', 'circuit', 'snow', 'desert', 'city']), 'm');
+  await buildCourse(pick(['mountain', 'touge', 'forest', 'lake', 'seaside', 'island', 'circuit', 'snow', 'desert', 'city']), 'm');
   await buildField(true);
   race.racers.forEach(placeCar);
   moment = null; setCam('follow');
@@ -1064,7 +1064,7 @@ $('s-pick').addEventListener('click', (e) => {
   } else if (node.kind === 'boss') {
     const nem = SN.roundRivals(se, { twist: 'grudge' }).find((x) => x.nemesis);
     showStory([[nem.name, 'So it comes down to this.'], [nem.name, `My road. My rules. Show me why they call you ${profile.driver.name}.`]],
-      () => startDuel({ rival: nem, course: pick(['mountain', 'snow']), kind: 'boss', night: true }));
+      () => startDuel({ rival: nem, course: pick(['touge', 'mountain', 'snow']), kind: 'boss', night: true }));
   }
 });
 function showSeason() {
@@ -1382,7 +1382,7 @@ $('m-credits').addEventListener('click', () => show('credits'));
 function dailyRoute() {
   const t = new Date(), date = `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`;
   let h = 7; for (const ch of date) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const courses = ['mountain', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'], twists = ['none', 'sprint', 'endurance', 'midnight', 'sunset', 'storm', 'reverse'];
+  const courses = ['mountain', 'touge', 'forest', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'], twists = ['none', 'sprint', 'endurance', 'midnight', 'sunset', 'storm', 'reverse'];
   const twist = twists[h % twists.length], course = courses[(h >>> 4) % courses.length];
   const weather = twist === 'midnight' ? 'night' : twist === 'sunset' ? 'dusk' : 'clear';
   return { daily: true, date, seed: h % 100000, course, twist, weather, size: twist === 'sprint' ? 's' : twist === 'endurance' ? 'l' : 'm' };

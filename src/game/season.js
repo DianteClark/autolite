@@ -3,8 +3,8 @@
 // (a run-only perk). Finish below the cut line, or wreck, and the season is over. Cash, cars
 // and upgrades stay with you; boons don't. Each season earns Fame, which raises your rank.
 // Pure data and rules: no DOM. Everything in a season is plain JSON so it saves with the profile.
-import { rng } from '../lib/rng.js?v=20261205-071254';
-import { SKILLS } from './sim.js?v=20261205-071254';
+import { rng } from '../lib/rng.js?v=20261205-071943';
+import { SKILLS } from './sim.js?v=20261205-071943';
 
 export const ROUNDS = 5;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -88,7 +88,7 @@ export const TWISTS = {
   sunset: { label: 'Golden Hour', what: 'Racing into the sunset. +25% prize.' },
   mist: { label: 'Mountain Mist', what: 'Thick fog: passes are harder for everyone. +30% prize.' },
 };
-const COURSES = ['mountain', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'];
+const COURSES = ['mountain', 'touge', 'forest', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city'];
 const pick = (a) => a[Math.floor(rng() * a.length)];
 const shuffle = (a) => a.map((x) => [rng(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
 const clampStat = (v) => Math.max(1, Math.min(10, Math.round(v)));
@@ -154,7 +154,7 @@ export function roundRivals(s, offer) {
     const e = { ...r, style: { ...r.style } };
     for (const k of ['rc', 'ctl', 'nrv', 'dft', 'eng', 'grip', 'arm']) e[k] = clampStat(r[k] + b);
     // smart rivals set their cars up for the road
-    if (rng() < 0.7) e.gearing = ['mountain', 'snow', 'desert'].includes(offer.course) ? 'short' : ['city', 'seaside'].includes(offer.course) ? 'long' : 'mid';
+    if (rng() < 0.7) e.gearing = ['mountain', 'touge', 'snow', 'desert'].includes(offer.course) ? 'short' : ['city', 'seaside'].includes(offer.course) ? 'long' : 'mid';
     if (rng() < 0.7) e.susp = offer.weather === 'rain' || ['snow', 'desert'].includes(offer.course) ? 'soft' : 'stiff';
     if (offer.weather === 'night' && !e.style.glow && rng() < 0.3) e.style.glow = pick(['#5ed3e0', '#ec4899', '#7fd46a']);
     return e;
@@ -368,7 +368,7 @@ export function buildMap(s) {
       const kinds = shuffle(['shop', 'event', 'rest', 'duel', 'event', 'shop']).filter((k, i, a) => a.indexOf(k) === i).slice(0, 3);
       layers.push(kinds.map((k) => {
         const node = { kind: k, links: [] };
-        if (k === 'duel') { const r = pick(s.roster.filter((x) => !x.nemesis)); node.rival = r.name; node.course = pick(['mountain', 'snow', 'desert', 'mountain']); }
+        if (k === 'duel') { const r = pick(s.roster.filter((x) => !x.nemesis)); node.rival = r.name; node.course = pick(['mountain', 'touge', 'snow', 'desert', 'forest']); }
         if (k === 'event') node.event = rollEvent(s);
         if (k === 'shop') node.shop = shopOffers(s);
         return node;
@@ -420,4 +420,4 @@ export function storyBeat(s, playerName, route) {
   else if (round > 0) { const r = pick(s.roster.filter((x) => !x.nemesis)); lines.push([r.name, pick(PERSONAS[r.persona] ? PERSONAS[r.persona].lines : ['"See you out there."']).replace(/"/g, '')]); }
   return lines;
 }
-const COURSE_LABEL = { mountain: 'mountain pass', lake: 'lake road', island: 'island coast', seaside: 'seaside highway', circuit: 'circuit', snow: 'snow pass', desert: 'canyon', city: 'expressway' };
+const COURSE_LABEL = { touge: 'touge', forest: 'forest loop', mountain: 'mountain pass', lake: 'lake road', island: 'island coast', seaside: 'seaside highway', circuit: 'circuit', snow: 'snow pass', desert: 'canyon', city: 'expressway' };

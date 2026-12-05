@@ -8,7 +8,7 @@ import { createRace, SKILLS } from '../src/game/sim.js';
 const stat = (s) => 3 + (s % 5);
 let failures = 0;
 const allEvents = [];
-for (const type of ['mountain', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city']) {
+for (const type of ['mountain', 'lake', 'island', 'seaside', 'circuit', 'snow', 'desert', 'city', 'touge', 'forest']) {
   for (const seed of [1, 2, 3]) {
     setSeed(seed * 7919);
     let path;
